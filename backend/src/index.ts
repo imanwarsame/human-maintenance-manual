@@ -31,7 +31,7 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() });
 });
 
-// MCP server (bearer token auth handled inside mountMcp)
+// MCP server (OAuth 2.1 via Supabase Auth, handled inside mountMcp)
 mountMcp(app);
 
 // REST API (Supabase JWT auth)
