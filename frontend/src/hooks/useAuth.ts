@@ -22,7 +22,9 @@ export function useAuth() {
   async function signIn(email: string) {
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: window.location.origin },
+      // Return to the current page (path + query) rather than the origin so an
+      // in-flight OAuth consent (/oauth/consent?authorization_id=…) survives login.
+      options: { emailRedirectTo: window.location.origin + window.location.pathname + window.location.search },
     });
     if (error) throw error;
   }

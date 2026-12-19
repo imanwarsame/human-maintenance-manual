@@ -94,8 +94,11 @@ FRONTEND_URL=http://localhost:5173     # Public URL of the frontend (update afte
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_KEY=your-service-role-key   # Never expose this to the frontend
 
-# MCP auth — Claude uses this bearer token to connect
-MCP_SECRET=generate-a-long-random-string-here
+# Single-user allow-list: only this Supabase user may use /api and /mcp (OAuth 2.1 via Supabase Auth)
+# (find your id in Supabase → Authentication → Users). Unset = all MCP requests refused.
+ALLOWED_USER_ID=your-supabase-user-uuid
+# Public URL of this backend (used in the OAuth metadata served for MCP clients)
+APP_URL=https://your-backend.example.com
 
 # Garmin activity + wellness sync via intervals.icu (optional — skip if not syncing)
 INTERVALS_ICU_API_KEY=your-intervals-icu-api-key   # intervals.icu → Settings → Developer Settings
@@ -112,7 +115,7 @@ VAPID_PRIVATE_KEY=your-vapid-private-key
 VAPID_SUBJECT=mailto:you@example.com
 ```
 
-Generate `MCP_SECRET` and `STRAVA_VERIFY_TOKEN` with any random string generator (e.g. `openssl rand -hex 32`).
+Generate `STRAVA_VERIFY_TOKEN` with any random string generator (e.g. `openssl rand -hex 32`).
 
 Generate VAPID keys with:
 ```bash
@@ -223,16 +226,15 @@ Claude connects to the backend MCP server over the streamable HTTP transport (a 
 
 ### Claude Desktop
 
+MCP access uses OAuth 2.1 with Supabase Auth as the authorization server. Enable it under Supabase → Authentication → OAuth Server (authorization path `/oauth/consent`, dynamic client registration on). The first connection opens a browser window to sign in and approve the client on the app's `/oauth/consent` page; there is no static token.
+
 Open `claude_desktop_config.json` (Mac: `~/Library/Application Support/Claude/claude_desktop_config.json`) and add:
 
 ```json
 {
   "mcpServers": {
     "human-maintenance-manual": {
-      "url": "https://your-backend.example.com/mcp",
-      "headers": {
-        "Authorization": "Bearer your-MCP_SECRET-value"
-      }
+      "url": "https://your-backend.example.com/mcp"
     }
   }
 }
@@ -411,7 +413,7 @@ say so plainly rather than narrating noise as trend.
 Then call write_coaching_note with note_type: "weekly" and today's date.
 ```
 
-To automate this, create a Routine (a scheduled trigger that fires the prompt above into a fresh Claude session) targeting Sunday evening in your local timezone — for example `0 16 * * 0` UTC for 18:00 CEST. Re-check the cron expression at DST changeovers, since it's stored in UTC. The Routine needs your deployed backend's `/mcp` URL and `MCP_SECRET` to actually reach your data (see §6).
+To automate this, create a Routine (a scheduled trigger that fires the prompt above into a fresh Claude session) targeting Sunday evening in your local timezone — for example `0 16 * * 0` UTC for 18:00 CEST. Re-check the cron expression at DST changeovers, since it's stored in UTC. The Routine needs your deployed backend's `/mcp` URL to actually reach your data (the connector must be authorised via OAuth) (see §6).
 
 ---
 

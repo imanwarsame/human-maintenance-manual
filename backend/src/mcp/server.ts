@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { Express, Request, Response } from 'express';
-import { mcpAuth } from './auth.js';
+import { mcpAuth, mountMcpOAuthMetadata } from './auth.js';
 import { registerSummaryTools } from './tools/summaryTools.js';
 import { registerHydrationTools } from './tools/hydrationTools.js';
 import { registerActivityTools } from './tools/activityTools.js';
@@ -40,6 +40,8 @@ function createMcpServer(): McpServer {
 }
 
 export function mountMcp(app: Express): void {
+  mountMcpOAuthMetadata(app);
+
   // Stateless streamable HTTP transport — single endpoint, no session tracking needed
   app.all('/mcp', mcpAuth, async (req: Request, res: Response) => {
     const transport = new StreamableHTTPServerTransport({

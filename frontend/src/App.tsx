@@ -9,6 +9,7 @@ import Activity from "./screens/Activity.tsx";
 import Nutrition from "./screens/Nutrition.tsx";
 import Progress from "./screens/Progress.tsx";
 import Settings from "./screens/Settings.tsx";
+import OAuthConsent from "./screens/OAuthConsent.tsx";
 
 function AuthGate() {
   const { session, loading, signIn } = useAuth();
@@ -98,6 +99,8 @@ function AuthenticatedApp() {
   return (
     <BrowserRouter>
       <Routes>
+        {/* Supabase OAuth 2.1 authorization UI — outside the app layout */}
+        <Route path="/oauth/consent" element={<OAuthConsent />} />
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="/hydration" element={<Hydration />} />
