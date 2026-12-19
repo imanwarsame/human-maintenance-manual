@@ -10,7 +10,7 @@ import { useLatestWellness } from '../hooks/useLatestWellness.ts';
 import { useCoachingNote } from '../hooks/useToday.ts';
 import { useAuth } from '../hooks/useAuth.ts';
 import { useWaterTarget } from '../lib/targets.ts';
-import { getSkyPreference, setSkyPreference, type SkyPreference } from '../lib/sky.ts';
+import { forgetPlace, getPlace, getSkyPreference, locate, setSkyPreference, todaysSun, usePlace, type SkyPreference } from '../lib/sky.ts';
 import { isDemoMode, setDemoMode } from '../demo/mode.ts';
 import { dayLabel } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
@@ -124,10 +124,56 @@ const SWATCH: Record<string, string> = {
   night: 'bg-[rgb(12_16_30)]',
 };
 
+function SkyFooter({ pref }: { pref: SkyPreference }) {
+  const place = usePlace();
+  const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState(false);
+  if (pref !== 'clock') return null;
+  if (!place) {
+    return (
+      <>
+        Without your location this follows fixed hours: dawn 05–09, day 09–17, dusk 17–21, night after that.{' '}
+        <button
+          className="font-semibold text-sun disabled:opacity-50"
+          disabled={asking}
+          onClick={async () => {
+            setAsking(true);
+            setRefused(!(await locate()));
+            setAsking(false);
+          }}
+        >
+          Use my location for real sunrise and sunset
+        </button>
+        {refused && <span className="block mt-1">Location wasn't shared, so it stays on fixed hours. You can allow it in your browser's site settings.</span>}
+      </>
+    );
+  }
+  const sun = todaysSun();
+  const t = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return (
+    <>
+      {sun === 'polar-day'
+        ? 'The sun doesn\'t set where you are today, so it stays light.'
+        : sun === 'polar-night'
+          ? 'The sun doesn\'t rise where you are today, so it stays dark.'
+          : sun && (
+              <>
+                Where you are today: sunrise <span className="num">{t(sun.rise)}</span>, sunset <span className="num">{t(sun.set)}</span>. Dark from
+                sunset to sunrise, with dawn and dusk either side of the day.
+              </>
+            )}{' '}
+      Your rough location stays on this phone and updates as you travel.{' '}
+      <button className="font-semibold text-ink-soft underline" onClick={forgetPlace}>
+        Forget it
+      </button>
+    </>
+  );
+}
+
 function Appearance() {
   const [pref, setPref] = useState<SkyPreference>(getSkyPreference);
   return (
-    <Group title="Light" footer="Following the clock: dawn 05–09, day 09–17, dusk 17–21, night after that.">
+    <Group title="Light" footer={<SkyFooter pref={pref} />}>
       <div className="space-y-4 px-5 py-4">
         <div className="flex gap-2" aria-hidden="true">
           {(['dawn', 'day', 'dusk', 'night'] as const).map((p) => (
@@ -143,6 +189,7 @@ function Appearance() {
           onChange={(v) => {
             setPref(v);
             setSkyPreference(v);
+            if (v === 'clock' && !getPlace()) void locate();
           }}
           options={[
             { value: 'clock', label: 'Follow the sky' },
