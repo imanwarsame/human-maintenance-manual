@@ -55,6 +55,7 @@ export async function mcpAuth(req: Request, res: Response, next: NextFunction): 
 
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
+    console.warn(`MCP auth rejected: no bearer token (${req.method}, authorization header ${header ? 'present but not Bearer' : 'absent'})`);
     unauthorised(req, res, 'Missing bearer token');
     return;
   }
@@ -62,10 +63,12 @@ export async function mcpAuth(req: Request, res: Response, next: NextFunction): 
   try {
     const { data, error } = await supabase.auth.getUser(header.slice(7));
     if (error || !data.user) {
+      console.warn(`MCP auth rejected: token verification failed (${error?.status ?? 'no status'}: ${error?.message ?? 'no user returned'})`);
       unauthorised(req, res, 'Invalid or expired token');
       return;
     }
     if (data.user.id !== allowedUserId) {
+      console.warn('MCP auth rejected: token belongs to a different user');
       res.status(403).json({ error: 'Forbidden' });
       return;
     }
