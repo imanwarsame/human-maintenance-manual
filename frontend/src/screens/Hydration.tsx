@@ -241,7 +241,7 @@ export default function Hydration() {
 
           <div className="grid grid-cols-7 gap-1">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((h, i) => (
-              <p key={i} className="text-center text-[10px] text-ink-muted pb-1 font-medium">{h}</p>
+              <p key={i} className="text-center text-[11px] text-ink-muted pb-1 font-medium">{h}</p>
             ))}
             {monthCells.map((d, i) => {
               if (!d) return <div key={i} />;

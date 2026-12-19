@@ -61,7 +61,7 @@ export default function CommonMealPicker({ date }: Props) {
 
   return (
     <div className="bg-surface-1 rounded-xl border border-white/[.07] p-3 space-y-2">
-      <p className="text-[10px] font-medium text-ink-tertiary uppercase tracking-widest">Add common meal</p>
+      <p className="text-[11px] font-medium text-ink-tertiary uppercase tracking-widest">Add common meal</p>
       <div className="flex gap-2">
         <select
           value={selectedMealName}

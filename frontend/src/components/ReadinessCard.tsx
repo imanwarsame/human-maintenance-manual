@@ -211,7 +211,7 @@ export default function ReadinessCard() {
           <div className="flex items-center gap-2">
             <p className="text-sm font-semibold text-ink-primary">Readiness</p>
             <span
-              className="text-[10px] font-semibold uppercase tracking-widest px-1.5 py-0.5 rounded-full"
+              className="text-[11px] font-semibold uppercase tracking-widest px-1.5 py-0.5 rounded-full"
               style={{ color: meta.color, backgroundColor: `${meta.color}1a` }}
             >
               {meta.label}

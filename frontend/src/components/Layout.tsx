@@ -1,4 +1,31 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { isDemoMode, setDemoMode } from "../demo/mode.ts";
+import { UndoProvider } from "./UndoToast.tsx";
+
+// Shown on every screen while demo data is on, so a screenshot can never be
+// mistaken for real data.
+function DemoBanner() {
+  if (!isDemoMode()) return null;
+  return (
+    <div className="sticky top-0 z-20 bg-surface-2 border-b border-white/[.07] pt-[env(safe-area-inset-top)]">
+      <div className="flex items-center justify-between gap-3 px-4 h-8 text-xs">
+        <p className="text-ink-secondary">
+          <span aria-hidden="true" className="mr-1.5">▫</span>
+          Demo data. Nothing here is real.
+        </p>
+        <button
+          onClick={() => {
+            setDemoMode(false);
+            window.location.reload();
+          }}
+          className="font-semibold text-brand-500 hover:text-brand-400 px-2 -mx-2 h-8"
+        >
+          Exit demo
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const PATHS = {
   home: "M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25",
@@ -39,10 +66,13 @@ const tabs: { to: string; label: string; icon: IconName }[] = [
 ];
 
 export default function Layout() {
+  const demo = isDemoMode();
   return (
-    <div className="flex flex-col sm:flex-row min-h-screen max-w-2xl mx-auto sm:max-w-none sm:mx-0">
+    <UndoProvider>
+    <DemoBanner />
+    <div className="flex flex-col sm:flex-row min-h-screen max-w-2xl mx-auto sm:max-w-none sm:mx-0 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* Desktop left sidebar */}
-      <aside className="hidden sm:flex sm:flex-col sm:w-52 sm:shrink-0 sm:sticky sm:top-0 sm:h-screen border-r border-white/[.07] bg-surface-1">
+      <aside className={`hidden sm:flex sm:flex-col sm:w-52 sm:shrink-0 sm:sticky border-r border-white/[.07] bg-surface-1 ${demo ? "sm:top-8 sm:h-[calc(100vh-2rem)]" : "sm:top-0 sm:h-screen"}`}>
         <div className="px-5 py-4 border-b border-white/[.07]">
           <span className="text-xs font-medium text-ink-tertiary tracking-wider uppercase">
             Human Maintenance Manual
@@ -94,25 +124,25 @@ export default function Layout() {
       </aside>
 
       {/* Page content */}
-      <main className="flex-1 px-4 py-6 pb-28 sm:pb-8 sm:max-w-2xl">
+      <main className={`flex-1 px-4 pb-[calc(var(--tabbar-h)+1.5rem)] sm:pb-8 sm:max-w-2xl ${demo ? "pt-6" : "pt-[calc(1.5rem+env(safe-area-inset-top))]"} sm:pt-6`}>
         <Outlet />
       </main>
 
       {/* Mobile bottom tab bar */}
-      <nav className="sm:hidden fixed bottom-0 inset-x-0 bg-surface-1 border-t border-white/[.07] z-10">
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 bg-surface-1 border-t border-white/[.07] z-10 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <div className="flex max-w-2xl mx-auto">
           {tabs.map((tab) => (
             <NavLink
               key={tab.to}
               to={tab.to}
               end={tab.to === "/"}
-              className="flex-1 flex flex-col items-center gap-1 pt-2.5 pb-3 transition-colors duration-150"
+              className="flex-1 min-w-0 flex flex-col items-center gap-1 pt-2.5 pb-3 transition-colors duration-150"
             >
               {({ isActive }) => (
                 <>
                   <Icon name={tab.icon} active={isActive} />
                   <span
-                    className={`text-[9px] font-medium tracking-widest uppercase transition-colors duration-150 ${
+                    className={`text-[11px] font-medium leading-none transition-colors duration-150 ${
                       isActive ? "text-brand-500" : "text-ink-muted"
                     }`}
                   >
@@ -125,5 +155,6 @@ export default function Layout() {
         </div>
       </nav>
     </div>
+    </UndoProvider>
   );
 }

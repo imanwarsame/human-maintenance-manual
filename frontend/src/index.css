@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    /* Height of the mobile tab bar including the home-indicator inset. Used to
+       keep page content and toasts clear of it. */
+    --tabbar-h: calc(3.875rem + env(safe-area-inset-bottom));
+  }
   html {
     -webkit-tap-highlight-color: transparent;
     color-scheme: dark;
@@ -19,5 +24,13 @@
   .num {
     font-variant-numeric: tabular-nums;
     font-feature-settings: 'tnum';
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
   }
 }

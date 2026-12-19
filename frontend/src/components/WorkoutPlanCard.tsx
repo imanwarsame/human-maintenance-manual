@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
+import Provenance from './Provenance.tsx';
 import type { Exercise } from '../types/index.ts';
 import { useUpdateExerciseWeights } from '../hooks/useExerciseWeights.ts';
 import { api } from '../api/client.ts';
@@ -137,9 +138,10 @@ export default function WorkoutPlanCard({ activityId, type, notes, duration_mins
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-brand-500 bg-brand-500/[.10] px-2 py-0.5 rounded-full border border-brand-500/20">
+          <span className="text-xs font-semibold text-ink-secondary bg-white/[.05] px-2 py-0.5 rounded-full border border-white/[.09]">
             Planned
           </span>
+          <Provenance kind="claude" glyphOnly detail="Planned by Claude via MCP" />
           {onDelete && (
             <button
               onClick={onDelete}
@@ -156,7 +158,7 @@ export default function WorkoutPlanCard({ activityId, type, notes, duration_mins
 
       {exercises.length > 0 && (
         <div className="space-y-2">
-          <p className="text-[10px] font-medium text-ink-tertiary uppercase tracking-widest">
+          <p className="text-[11px] font-medium text-ink-tertiary uppercase tracking-widest">
             Exercises · <span className="num">{done}/{total}</span>
           </p>
           {exercises.map((ex, i) => {

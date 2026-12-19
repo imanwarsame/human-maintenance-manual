@@ -43,7 +43,7 @@ export default function SummaryBar({ data, loading }: Props) {
   return (
     <div className="grid grid-cols-3 divide-x divide-white/[.06]">
       <div className="pr-4 space-y-2">
-        <p className="text-[10px] uppercase tracking-widest text-ink-tertiary">Water</p>
+        <p className="text-[11px] uppercase tracking-widest text-ink-tertiary">Water</p>
         <p className="text-sm font-semibold text-ink-primary num">
           {hydrationL}{' '}
           <span className="text-xs font-normal text-ink-tertiary">/ {targetL} L</span>
@@ -57,7 +57,7 @@ export default function SummaryBar({ data, loading }: Props) {
       </div>
 
       <div className="px-4 space-y-2">
-        <p className="text-[10px] uppercase tracking-widest text-ink-tertiary">Meals</p>
+        <p className="text-[11px] uppercase tracking-widest text-ink-tertiary">Meals</p>
         <p className="text-sm font-semibold text-ink-primary num">
           {mealsEaten}{' '}
           <span className="text-xs font-normal text-ink-tertiary">/ {mealsTotal}</span>
@@ -65,7 +65,7 @@ export default function SummaryBar({ data, loading }: Props) {
       </div>
 
       <div className="pl-4 space-y-2">
-        <p className="text-[10px] uppercase tracking-widest text-ink-tertiary">Activity</p>
+        <p className="text-[11px] uppercase tracking-widest text-ink-tertiary">Activity</p>
         <p className={`text-sm font-semibold transition-colors ${hasActivity ? 'text-brand-500' : 'text-ink-muted'}`}>
           {hasActivity ? 'Done' : '–'}
         </p>

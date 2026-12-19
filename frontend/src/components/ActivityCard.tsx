@@ -1,12 +1,8 @@
 import { useState, useCallback } from 'react';
 import { api } from '../api/client.ts';
 import type { Activity, Exercise } from '../types/index.ts';
+import Provenance, { sourceLabel, sourceToKind } from './Provenance.tsx';
 
-const SOURCE_LABELS: Record<string, string> = {
-  strava: 'Strava',
-  garmin: 'Garmin',
-  manual: 'Manual',
-};
 
 function formatPace(speedMs: number): string {
   const secsPerKm = 1000 / speedMs;
@@ -63,7 +59,7 @@ function ExerciseLog({ activityId, exercises }: { activityId: string; exercises:
 
   return (
     <div className="space-y-1.5 pt-1 border-t border-white/[.06]">
-      <p className="text-[10px] font-medium text-ink-tertiary uppercase tracking-widest">
+      <p className="text-[11px] font-medium text-ink-tertiary uppercase tracking-widest">
         Exercises · <span className="num">{done}/{exercises.length}</span>
       </p>
       {exercises.map((ex, i) => {
@@ -155,11 +151,19 @@ export default function ActivityCard({ activity, onDelete }: Props) {
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-sm font-semibold text-ink-primary capitalize">{activity.type}</p>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs text-ink-muted">{SOURCE_LABELS[activity.source]}</span>
+              <Provenance
+                kind={sourceToKind(activity.source)}
+                label={sourceLabel(activity.source)}
+                detail={
+                  activity.source === 'manual'
+                    ? 'Logged by hand'
+                    : `Synced from ${sourceLabel(activity.source)}`
+                }
+              />
               {onDelete && (
                 <button
                   onClick={(e) => { e.stopPropagation(); onDelete(); }}
-                  className="text-ink-muted hover:text-red-400 transition-colors leading-none text-base active:scale-90"
+                  className="text-ink-muted hover:text-red-400 transition-colors leading-none text-base active:scale-90 p-2 -m-2"
                   aria-label="Delete activity"
                 >
                   ×
