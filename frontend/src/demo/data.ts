@@ -338,6 +338,11 @@ function buildActivities(now: Date, rand: () => number): Activity[] {
           raw_json: {
             start_date_local: `${dateStr}T07:10:00`,
             average_speed: Math.round((distance_km * 1000) / movingSecs * 100) / 100,
+            gap: Math.round(((distance_km * 1000) / movingSecs) * (1 + offset * -0.0015) * 100) / 100,
+            icu_hr_zone_times:
+              kind === 'run-long'
+                ? [Math.round(movingSecs * 0.35), Math.round(movingSecs * 0.5), Math.round(movingSecs * 0.12), Math.round(movingSecs * 0.03), 0, 0, 0]
+                : [Math.round(movingSecs * 0.25), Math.round(movingSecs * 0.25), Math.round(movingSecs * 0.2), Math.round(movingSecs * 0.25), Math.round(movingSecs * 0.05), 0, 0],
             average_cadence: 84 + Math.round(jitter(rand, 3)),
             total_elevation_gain: Math.round(clamp(30 + jitter(rand, 25), 0, 120)),
             calories: Math.round(distance_km * 62),

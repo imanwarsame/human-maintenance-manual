@@ -20,6 +20,14 @@ interface Common {
   /** A dashed reference line, e.g. a target. */
   reference?: { value: number; label: string };
   label: string;
+  /**
+   * Marks which points were filled in between real readings. The line runs
+   * through them, but only real readings get a dot, and the readout says
+   * when you are looking at an in-between value.
+   */
+  estimated?: boolean[];
+  /** What a real reading is called in the footnote, e.g. "weigh-ins". */
+  readingName?: string;
 }
 
 function stats(values: number[]) {
@@ -73,7 +81,7 @@ function useScrub(count: number) {
 
 const W = 320;
 
-function Readout({ point, format, x }: { point: Point | null; format: (v: number) => string; x: number }) {
+function Readout({ point, format, x, note }: { point: Point | null; format: (v: number) => string; x: number; note?: string }) {
   if (!point) return null;
   const left = Math.min(88, Math.max(12, (x / W) * 100));
   return (
@@ -83,11 +91,12 @@ function Readout({ point, format, x }: { point: Point | null; format: (v: number
     >
       <span className="num">{point.value == null ? 'no data' : format(point.value)}</span>
       <span className="ml-1.5 font-normal opacity-70">{shortDay(point.date)}</span>
+      {note && <span className="ml-1.5 font-normal opacity-70">· {note}</span>}
     </div>
   );
 }
 
-export function Trace({ data, hue, format, height = 96, band = true, reference, label }: Common) {
+export function Trace({ data, hue, format, height = 96, band = true, reference, label, estimated, readingName = 'readings' }: Common) {
   const gid = useId();
   const { idx, ref, handlers } = useScrub(data.length);
   const values = data.map((d) => d.value).filter((v): v is number => v != null);
@@ -168,6 +177,22 @@ export function Trace({ data, hue, format, height = 96, band = true, reference, 
           <line x1={geo.x(active)} x2={geo.x(active)} y1={0} y2={height} className="stroke-ink/25" vectorEffect="non-scaling-stroke" />
         )}
       </svg>
+      {/* Real readings, when the line also runs through filled-in days. */}
+      {estimated &&
+        data.map((d, i) =>
+          d.value != null && !estimated[i] ? (
+            <span
+              key={`r${i}-${data.length}`}
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+              style={{ left: `${(geo.x(i) / W) * 100}%`, top: geo.y(d.value) }}
+            >
+              <span
+                className={`block h-[7px] w-[7px] rounded-full bg-cloud ring-2 ring-current text-${hue} animate-pop`}
+                style={{ animationDelay: `${Math.round((i / data.length) * 900)}ms` }}
+              />
+            </span>
+          ) : null,
+        )}
       {/* Dots drawn in HTML so they stay round when the SVG stretches. */}
       {[active ?? lastIdx].map((i) =>
         i >= 0 && data[i]?.value != null ? (
@@ -183,10 +208,16 @@ export function Trace({ data, hue, format, height = 96, band = true, reference, 
           </span>
         ) : null,
       )}
-      <Readout point={active != null ? data[active] : null} format={format} x={active != null ? geo.x(active) : 0} />
+      <Readout
+        point={active != null ? data[active] : null}
+        format={format}
+        x={active != null ? geo.x(active) : 0}
+        note={active != null && estimated?.[active] && data[active].value != null ? 'between ' + readingName : undefined}
+      />
       <div className="mt-1.5 flex justify-between text-[11px] text-ink-faint">
         <span>{shortDay(data[0].date)}</span>
-        {s && <span>shaded: your usual range</span>}
+        {estimated && <span>dots: {readingName} · line joins them</span>}
+        {s && !estimated && <span>shaded: your usual range</span>}
         {reference && !s && <span>dashed: {reference.label}</span>}
         <span>{shortDay(data[data.length - 1].date)}</span>
       </div>

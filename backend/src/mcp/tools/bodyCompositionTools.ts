@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { getBodyWeightLogs, upsertBodyWeight } from '../../db/queries/bodyWeight.js';
+import { deleteBodyWeight, getBodyWeightLogs, upsertBodyWeight } from '../../db/queries/bodyWeight.js';
 
 export function registerBodyCompositionTools(server: McpServer): void {
   server.tool(
@@ -28,6 +28,18 @@ export function registerBodyCompositionTools(server: McpServer): void {
     async ({ date, weight_kg, body_fat_pct, muscle_mass_kg }) => {
       const log = await upsertBodyWeight(date, weight_kg, body_fat_pct, muscle_mass_kg);
       return { content: [{ type: 'text', text: JSON.stringify(log) }] };
+    },
+  );
+
+  server.tool(
+    'delete_body_composition',
+    'Delete the body composition log for a date (one weigh-in per date). Use when a weigh-in was logged by mistake.',
+    {
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Date in YYYY-MM-DD format'),
+    },
+    async ({ date }) => {
+      await deleteBodyWeight(date);
+      return { content: [{ type: 'text', text: JSON.stringify({ deleted: date }) }] };
     },
   );
 }

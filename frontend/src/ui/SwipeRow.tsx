@@ -102,6 +102,7 @@ export default function SwipeRow({
 
   return (
     <div
+      data-swipe-row
       className={`grid transition-[grid-template-rows,opacity] duration-300 ease-settle ${className}`}
       style={{ gridTemplateRows: folded ? '0fr' : '1fr', opacity: folded ? 0 : 1 }}
     >

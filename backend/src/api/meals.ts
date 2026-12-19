@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { markMealEaten, getMealPlansForDate, getMealPlansForDateRange, deleteMealPlan, writeMealPlan } from '../db/queries/meals.js';
+import { z } from 'zod';
+import { markMealEaten, unmarkMealEaten, getMealPlansForDate, getMealPlansForDateRange, deleteMealPlan, writeMealPlan, updateMealPlan } from '../db/queries/meals.js';
 
 const router = Router();
 
@@ -51,6 +52,41 @@ router.post('/:id/complete', async (req, res, next) => {
     const eaten_at = (req.body?.eaten_at as string | undefined) ?? new Date().toISOString();
     const completion = await markMealEaten(id, eaten_at);
     res.status(201).json(completion);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/:id/complete', async (req, res, next) => {
+  try {
+    await unmarkMealEaten(req.params.id);
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Correct what a meal was: its name, type or amounts.
+const UpdateMealSchema = z
+  .object({
+    meal_name: z.string().min(1).optional(),
+    meal_type: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).optional(),
+    kcal: z.number().nonnegative().nullable().optional(),
+    protein_g: z.number().nonnegative().nullable().optional(),
+    carbs_g: z.number().nonnegative().nullable().optional(),
+    fat_g: z.number().nonnegative().nullable().optional(),
+  })
+  .strict();
+
+router.patch('/:id', async (req, res, next) => {
+  try {
+    const parsed = UpdateMealSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+    const meal = await updateMealPlan(req.params.id, parsed.data as Parameters<typeof updateMealPlan>[1]);
+    res.json(meal);
   } catch (err) {
     next(err);
   }

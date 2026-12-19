@@ -31,10 +31,10 @@ function groupByWeek<T extends { date: string }>(items: T[]): Record<string, T[]
 export function registerSummaryTools(server: McpServer): void {
   server.tool(
     'get_today',
-    "Return today's hydration total, meal plan with completion status, and activities logged today.",
-    {},
-    async () => {
-      const date = today();
+    "Return a day's hydration logs, meal plan with completion status, activities and coaching note. Defaults to today; pass date to look at (or before correcting) an earlier day.",
+    { date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Date in YYYY-MM-DD format; omit for today') },
+    async ({ date: asked }) => {
+      const date = asked ?? today();
       const [hydration, meals, activities, coachingNote] = await Promise.all([
         getHydrationForDate(date),
         getMealPlansForDate(date),

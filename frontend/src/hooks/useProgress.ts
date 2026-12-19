@@ -29,6 +29,8 @@ export interface BodyWeightEntry {
   weight_kg: number;
   body_fat_pct: number | null;
   muscle_mass_kg: number | null;
+  /** 'manual' when logged or edited in the app or by Claude, 'garmin' from the scale. */
+  source?: string;
 }
 
 export interface WellnessEntry {
@@ -66,6 +68,16 @@ export function useLogBodyWeight() {
       body_fat_pct?: number | null;
       muscle_mass_kg?: number | null;
     }) => api.post<unknown>('/api/body-weight', payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['progress'] });
+    },
+  });
+}
+
+export function useDeleteBodyWeight() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (date: string) => api.delete<unknown>(`/api/body-weight/${date}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['progress'] });
     },

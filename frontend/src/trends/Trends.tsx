@@ -2,9 +2,13 @@ import { useMemo, useState } from 'react';
 import { PageHeader } from '../shell/Shell.tsx';
 import { useLog } from '../shell/LogSheets.tsx';
 import { Trace, Bars, type Point } from '../ui/Trace.tsx';
+import { Metric, Mini, Section } from './parts.tsx';
+import Running from './Running.tsx';
 import { Segmented, Skeleton } from '../ui/controls.tsx';
 import Provenance, { formatWhen } from '../ui/Provenance.tsx';
-import { useProgress, type ExerciseHistory } from '../hooks/useProgress.ts';
+import { useProgress, type BodyWeightEntry, type ExerciseHistory } from '../hooks/useProgress.ts';
+import { useUndoDelete } from '../ui/UndoToast.tsx';
+import { Icon } from '../ui/icons.tsx';
 import { useTrainingLoad } from '../hooks/useTrainingLoad.ts';
 import { useReadinessSeries } from '../hooks/useReadiness.ts';
 import { useCorrelations, type CorrelationResult } from '../hooks/useCorrelations.ts';
@@ -12,7 +16,7 @@ import { useWeeklyNote } from '../hooks/useToday.ts';
 import { useHydrationForDateRange } from '../hooks/useHydration.ts';
 import { useMealsForDateRange } from '../hooks/useMealsForDate.ts';
 import { useWaterTarget } from '../lib/targets.ts';
-import { addDays, todayStr } from '../lib/dates.ts';
+import { addDays, dayLabel, parseDate, todayStr } from '../lib/dates.ts';
 
 type Range = 14 | 28 | 84 | 182;
 const RANGES: { value: Range; label: string }[] = [
@@ -25,6 +29,7 @@ const RANGES: { value: Range; label: string }[] = [
 const SECTIONS = [
   { id: 'recovery', label: 'Recovery' },
   { id: 'training', label: 'Training' },
+  { id: 'running', label: 'Running' },
   { id: 'body', label: 'Body' },
   { id: 'intake', label: 'Intake' },
   { id: 'patterns', label: 'Patterns' },
@@ -50,7 +55,6 @@ function average(points: Point[]): number | null {
 }
 
 const hm = (mins: number) => `${Math.floor(mins / 60)}h${String(Math.round(mins % 60)).padStart(2, '0')}`;
-const mmss = (secs: number) => `${Math.floor(secs / 60)}:${String(Math.round(secs % 60)).padStart(2, '0')}`;
 
 export default function Trends() {
   const [range, setRange] = useState<Range>(28);
@@ -91,57 +95,13 @@ export default function Trends() {
       ) : (
         <div className="space-y-10">
           <Recovery dates={dates} range={range} wellness={data.wellness} />
-          <Training dates={dates} exercises={data.exerciseHistory} volume={data.weeklyVolume} runTimes={data.runTimes} />
+          <Training dates={dates} exercises={data.exerciseHistory} volume={data.weeklyVolume} />
+          <Running dates={dates} runTimes={data.runTimes} />
           <Body dates={dates} weights={data.bodyWeight} />
           <Intake dates={dates} />
           <Patterns />
         </div>
       )}
-    </div>
-  );
-}
-
-function Section({ id, title, blurb, children }: { id: string; title: string; blurb: string; children: React.ReactNode }) {
-  return (
-    <section id={id} className="scroll-mt-32 space-y-3">
-      <div className="px-1">
-        <h2 className="text-2xl font-semibold">{title}</h2>
-        <p className="text-sm text-ink-soft">{blurb}</p>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Metric({
-  title,
-  value,
-  unit,
-  usual,
-  children,
-  source,
-}: {
-  title: string;
-  value: string | null;
-  unit?: string;
-  usual?: string | null;
-  children: React.ReactNode;
-  source?: React.ReactNode;
-}) {
-  return (
-    <div className="pebble p-5">
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-ink-soft">{title}</p>
-          <p className="num mt-0.5 font-display text-3xl font-semibold leading-none">
-            {value ?? '—'}
-            {unit && value && <span className="ml-1 text-sm font-medium text-ink-faint">{unit}</span>}
-          </p>
-          {usual && <p className="num mt-1 text-xs text-ink-faint">{usual}</p>}
-        </div>
-        {source}
-      </div>
-      {children}
     </div>
   );
 }
@@ -223,17 +183,13 @@ function Training({
   dates,
   exercises,
   volume,
-  runTimes,
 }: {
   dates: string[];
   exercises: ExerciseHistory[];
   volume: { muscle_group: string; volume: number; sets: number }[];
-  runTimes: { date: string; elapsed_secs: number; distance_km: number }[];
 }) {
   const { data: load } = useTrainingLoad();
   const loadSeries = load ? series(dates.slice(-Math.min(dates.length, load.daily_loads.length)), load.daily_loads, (d) => d.load) : [];
-  const runs = runTimes.filter((r) => r.date >= dates[0]);
-  const best = runs.length ? Math.min(...runs.map((r) => r.elapsed_secs)) : null;
   const maxVol = Math.max(1, ...volume.map((v) => v.volume));
 
   return (
@@ -297,28 +253,7 @@ function Training({
         </div>
       )}
 
-      <Metric title="5 km" value={best != null ? mmss(best) : null} usual={runs.length ? `best of ${runs.length} in this range · lower is faster` : 'no 5 km efforts in this range'}>
-        {runs.length > 1 && (
-          <Trace
-            data={runs.map((r) => ({ date: r.date, value: r.elapsed_secs }))}
-            hue="effort"
-            band={false}
-            format={mmss}
-            label="5 km times"
-            height={80}
-          />
-        )}
-      </Metric>
     </Section>
-  );
-}
-
-function Mini({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-mist px-2 py-2.5">
-      <p className="num font-display text-lg font-semibold">{value}</p>
-      <p className="text-[11px] text-ink-faint">{label}</p>
-    </div>
   );
 }
 
@@ -334,32 +269,143 @@ function Spark({ values }: { values: number[] }) {
   );
 }
 
-function Body({ dates, weights }: { dates: string[]; weights: { date: string; weight_kg: number; body_fat_pct: number | null }[] }) {
+/**
+ * A daily series from occasional readings: real readings on their own days,
+ * straight lines between them, nothing before the first or after the last.
+ * `estimated[i]` says which days were filled in.
+ */
+function interpolate<T extends { date: string }>(
+  dates: string[],
+  rows: T[],
+  get: (r: T) => number | null | undefined,
+): { points: Point[]; estimated: boolean[] } {
+  const real = rows
+    .filter((r) => get(r) != null)
+    .map((r) => ({ t: parseDate(r.date).getTime(), date: r.date, v: get(r) as number }))
+    .sort((a, b) => a.t - b.t);
+  const byDate = new Map(real.map((r) => [r.date, r.v]));
+  const estimated: boolean[] = [];
+  const points = dates.map((date) => {
+    const exact = byDate.get(date);
+    if (exact != null) {
+      estimated.push(false);
+      return { date, value: exact };
+    }
+    estimated.push(true);
+    const t = parseDate(date).getTime();
+    const after = real.findIndex((r) => r.t > t);
+    if (after <= 0) return { date, value: null };
+    const a = real[after - 1];
+    const b = real[after];
+    return { date, value: a.v + ((b.v - a.v) * (t - a.t)) / (b.t - a.t) };
+  });
+  return { points, estimated };
+}
+
+function Body({ dates, weights }: { dates: string[]; weights: BodyWeightEntry[] }) {
   const { open } = useLog();
-  const w = series(dates, weights, (r) => r.weight_kg);
-  const bf = series(dates, weights, (r) => r.body_fat_pct);
-  const first = w.find((p) => p.value != null)?.value ?? null;
-  const last = latest(w);
-  const change = first != null && last != null ? last - first : null;
+  const { isPendingDelete } = useUndoDelete();
+  const [all, setAll] = useState(false);
+  const logs = weights.filter((l) => !isPendingDelete(`weigh-in-${l.date}`));
+  const w = interpolate(dates, logs, (r) => r.weight_kg);
+  const bf = interpolate(dates, logs, (r) => r.body_fat_pct);
+  const mm = interpolate(dates, logs, (r) => r.muscle_mass_kg);
+  const inRange = logs.filter((l) => l.date >= dates[0]);
+  const lastReal = (rows: BodyWeightEntry[], get: (r: BodyWeightEntry) => number | null) =>
+    [...rows].reverse().find((r) => get(r) != null) ?? null;
+
+  const change = (p: Point[]) => {
+    const vals = p.filter((x) => x.value != null);
+    if (vals.length < 2) return null;
+    const d = (vals[vals.length - 1].value as number) - (vals[0].value as number);
+    return `${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(1)}`;
+  };
+  const lw = lastReal(logs, (r) => r.weight_kg);
+  const lf = lastReal(logs, (r) => r.body_fat_pct);
+  const lm = lastReal(logs, (r) => r.muscle_mass_kg);
+  const since = (r: BodyWeightEntry | null) => (r ? `last weighed ${dayLabel(r.date).toLowerCase()}` : null);
+  const list = [...logs].reverse();
+  const shown = all ? list : list.slice(0, 5);
+
   return (
-    <Section id="body" title="Body" blurb="Weigh-ins, from your scale or logged by hand.">
+    <Section id="body" title="Body" blurb="Weigh-ins, from your scale or logged by hand. Lines join the days you weighed in.">
       <Metric
         title="Weight"
-        value={last?.toFixed(1) ?? null}
+        value={lw ? lw.weight_kg.toFixed(1) : null}
         unit="kg"
-        usual={change != null ? `${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(1)} kg across this range` : null}
+        usual={[change(w.points) && `${change(w.points)} kg across this range`, since(lw)].filter(Boolean).join(' · ') || null}
         source={
           <button onClick={() => open('weight')} className="press rounded-full bg-mist px-3 py-1.5 text-xs font-semibold">
             Weigh in
           </button>
         }
       >
-        <Trace data={w} hue="rest" band={false} format={(v) => `${v.toFixed(1)} kg`} label="Body weight" />
+        <Trace data={w.points} estimated={w.estimated} readingName="weigh-ins" hue="rest" band={false} format={(v) => `${v.toFixed(1)} kg`} label="Body weight" />
       </Metric>
-      {bf.some((p) => p.value != null) && (
-        <Metric title="Body fat" value={latest(bf)?.toFixed(1) ?? null} unit="%">
-          <Trace data={bf} hue="rest" band={false} format={(v) => `${v.toFixed(1)}%`} label="Body fat percentage" height={70} />
+      {bf.points.some((p) => p.value != null) && (
+        <Metric
+          title="Body fat"
+          value={lf?.body_fat_pct?.toFixed(1) ?? null}
+          unit="%"
+          usual={change(bf.points) ? `${change(bf.points)} points across this range` : null}
+        >
+          <Trace data={bf.points} estimated={bf.estimated} readingName="weigh-ins" hue="rest" band={false} format={(v) => `${v.toFixed(1)}%`} label="Body fat percentage" height={80} />
         </Metric>
+      )}
+      {mm.points.some((p) => p.value != null) && (
+        <Metric
+          title="Muscle mass"
+          value={lm?.muscle_mass_kg?.toFixed(1) ?? null}
+          unit="kg"
+          usual={change(mm.points) ? `${change(mm.points)} kg across this range` : null}
+        >
+          <Trace data={mm.points} estimated={mm.estimated} readingName="weigh-ins" hue="rest" band={false} format={(v) => `${v.toFixed(1)} kg`} label="Muscle mass" height={80} />
+        </Metric>
+      )}
+      <p className="px-1 text-[11px] leading-relaxed text-ink-faint">
+        Scales estimate body fat and muscle from a small current, which shifts with hydration and time of day. Read the direction over weeks rather than any single reading.
+      </p>
+
+      {list.length > 0 && (
+        <div className="pebble p-5">
+          <div className="mb-1 flex items-baseline justify-between">
+            <p className="text-sm font-semibold text-ink-soft">Weigh-ins</p>
+            <p className="text-[11px] text-ink-faint">{inRange.length} in this range · tap one to change it</p>
+          </div>
+          <ul className="divide-y hairline">
+            {shown.map((l) => (
+              <li key={l.date}>
+                <button className="press flex w-full items-center gap-3 py-3 text-left" onClick={() => open('weight', l.date)}>
+                  <span className="w-24 shrink-0 text-sm font-semibold">{parseDate(l.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+                  <span className="num min-w-0 flex-1">
+                    <span className="block text-sm">{l.weight_kg.toFixed(1)} kg</span>
+                    {(l.body_fat_pct != null || l.muscle_mass_kg != null) && (
+                      <span className="block truncate text-xs text-ink-faint">
+                        {[
+                          l.body_fat_pct != null ? `${l.body_fat_pct.toFixed(1)}% fat` : null,
+                          l.muscle_mass_kg != null ? `${l.muscle_mass_kg.toFixed(1)} kg muscle` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
+                  </span>
+                  <Provenance
+                    kind={l.source === 'garmin' ? 'wearable' : 'manual'}
+                    glyphOnly
+                    detail={l.source === 'garmin' ? 'From your scale via Garmin' : 'Logged or edited by hand'}
+                  />
+                  <Icon name="chevron" className="h-4 w-4 shrink-0 text-ink-ghost" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {list.length > 5 && (
+            <button className="mt-1 text-sm font-semibold text-sun" onClick={() => setAll((a) => !a)}>
+              {all ? 'Show fewer' : `All ${list.length} weigh-ins`}
+            </button>
+          )}
+        </div>
       )}
     </Section>
   );
