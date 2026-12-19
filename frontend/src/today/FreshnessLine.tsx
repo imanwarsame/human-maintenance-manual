@@ -1,6 +1,6 @@
 import { useLatestWellness } from '../hooks/useLatestWellness.ts';
 import { useCoachingNote } from '../hooks/useToday.ts';
-import Provenance, { formatWhen } from './Provenance.tsx';
+import Provenance, { formatWhen } from '../ui/Provenance.tsx';
 
 function todayStr(): string {
   const d = new Date();
@@ -31,7 +31,7 @@ export default function FreshnessLine() {
         kind="wearable"
         label={wellnessText}
         detail={`Garmin via intervals.icu. ${wellnessText}.`}
-        className={wellnessStale ? '!text-ink-secondary' : ''}
+        className={wellnessStale ? '!text-ink-soft' : ''}
       />
       {note && (
         <Provenance

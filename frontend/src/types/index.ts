@@ -80,6 +80,7 @@ export interface Activity {
     elapsed_time?: number;
     moving_time?: number;
     best_efforts?: { name: string; elapsed_time: number; distance: number }[];
+    start_date_local?: string;     // intervals.icu / Strava: when the session began
   } | null;
 }
 
@@ -117,4 +118,15 @@ export interface MacroDay {
 export interface MacroTargets {
   training: MacroDay;
   rest: MacroDay;
+}
+
+/** An entry in plan_context `common_meals`: a meal Iman eats often. */
+export interface CommonMeal {
+  name: string;
+  description?: string;
+  kcal?: number;
+  protein_g?: number;
+  carbs_g?: number;
+  fat_g?: number;
+  prep_notes?: string;
 }

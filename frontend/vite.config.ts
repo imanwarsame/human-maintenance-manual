@@ -15,7 +15,7 @@ export default defineConfig({
         name: 'Human Maintenance Manual',
         short_name: 'HMM',
         description: "Iman's personal health tracking app",
-        theme_color: '#22c55e',
+        theme_color: '#F4EFE6',
         background_color: '#ffffff',
         display: 'standalone',
         orientation: 'portrait',

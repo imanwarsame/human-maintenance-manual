@@ -59,11 +59,11 @@ export default function Provenance({ kind, label, detail, glyphOnly = false, cla
   const title = detail ?? text;
   return (
     <span
-      className={`inline-flex items-center gap-1 text-[11px] text-ink-muted leading-none whitespace-nowrap ${className}`}
+      className={`inline-flex items-center gap-1 text-xs text-ink-faint leading-none whitespace-nowrap ${className}`}
       title={title}
       aria-label={title}
     >
-      <span aria-hidden="true" className="text-[11px] leading-none">{GLYPH[kind]}</span>
+      <span aria-hidden="true" className="text-[10px] leading-none">{GLYPH[kind]}</span>
       {!glyphOnly && <span aria-hidden="true">{text}</span>}
     </span>
   );

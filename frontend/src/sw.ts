@@ -46,8 +46,8 @@ self.addEventListener('notificationclick', (event) => {
   const notifData = clickEvent.notification.data as { action?: string } | undefined;
   const url =
     action === 'log-300ml' ? '/?log=300' :
-    action === 'open' || notifData?.action === 'open-activity' ? '/activity' :
-    '/hydration';
+    action === 'open' || notifData?.action === 'open-activity' ? '/plan' :
+    '/';
 
   clickEvent.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {

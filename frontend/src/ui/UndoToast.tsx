@@ -76,16 +76,25 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
       {latest && (
         <div
           role="status"
-          className="fixed inset-x-0 z-30 flex justify-center px-4 pointer-events-none bottom-[calc(var(--tabbar-h)+0.75rem)] sm:bottom-6"
+          className="fixed inset-x-0 z-30 flex justify-center px-4 pointer-events-none bottom-[calc(var(--dock-h)+0.75rem)]"
         >
-          <div className="pointer-events-auto flex items-center gap-4 max-w-sm w-full bg-surface-3 border border-white/[.09] rounded-xl px-4 py-3 shadow-lg animate-fade-up">
+          <div
+            key={latest.id}
+            className="relative overflow-hidden pointer-events-auto flex items-center gap-4 max-w-sm w-full rounded-full bg-ink pl-5 pr-2 py-2 text-sky shadow-float animate-toast-in"
+          >
+            {/* The fuse: burns down over the undo window. */}
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-5 bottom-0 h-[2px] origin-left rounded-full bg-sun/70"
+              style={{ animation: `fuse ${UNDO_MS}ms linear both` }}
+            />
             <div className="flex-1 min-w-0">
-              <p className="text-sm text-ink-primary">{latest.message}</p>
-              {latest.note && <p className="text-xs text-ink-tertiary mt-0.5">{latest.note}</p>}
+              <p className="text-sm font-medium">{latest.message}</p>
+              {latest.note && <p className="text-xs opacity-70 mt-0.5">{latest.note}</p>}
             </div>
             <button
               onClick={() => undo(latest.id)}
-              className="text-sm font-semibold text-brand-500 hover:text-brand-400 px-2 py-1 -my-1 min-h-[44px]"
+              className="press rounded-full bg-sun px-4 min-h-[40px] text-sm font-semibold text-on-sun"
             >
               Undo
             </button>

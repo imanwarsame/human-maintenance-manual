@@ -1,92 +1,73 @@
-import { useState } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { useAuth } from "./hooks/useAuth.ts";
-import { useNotificationActionHandler } from "./hooks/useNotificationActionHandler.ts";
-import Layout from "./components/Layout.tsx";
-import Home from "./screens/Home.tsx";
-import Hydration from "./screens/Hydration.tsx";
-import Activity from "./screens/Activity.tsx";
-import Nutrition from "./screens/Nutrition.tsx";
-import Progress from "./screens/Progress.tsx";
-import Settings from "./screens/Settings.tsx";
-import OAuthConsent from "./screens/OAuthConsent.tsx";
+import { useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { useAuth } from './hooks/useAuth.ts';
+import { useNotificationActionHandler } from './hooks/useNotificationActionHandler.ts';
+import { useSkyClock } from './lib/sky.ts';
+import Shell from './shell/Shell.tsx';
+import Today from './today/Today.tsx';
+import Plan from './plan/Plan.tsx';
+import Trends from './trends/Trends.tsx';
+import Me from './me/Me.tsx';
+import OAuthConsent from './consent/OAuthConsent.tsx';
+import { PrimaryButton } from './ui/controls.tsx';
+import { Mark } from './ui/Mark.tsx';
 
-function AuthGate() {
-  const { session, loading, signIn } = useAuth();
-  const [email, setEmail] = useState("");
+function SignIn() {
+  const { signIn } = useAuth();
+  const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-0">
-        <div className="w-6 h-6 rounded-full border-2 border-brand-500 border-t-transparent animate-spin" />
-      </div>
-    );
-  }
-
-  if (session) {
-    return <AuthenticatedApp />;
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
+    setError('');
+    setBusy(true);
     try {
       await signIn(email);
       setSent(true);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to send magic link",
-      );
+      setError(err instanceof Error ? err.message : 'Could not send the link.');
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-surface-0">
-      <div className="w-full max-w-sm space-y-8 animate-fade-up">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded bg-brand-500 flex items-center justify-center shrink-0">
-              <span className="text-surface-0 text-[11px] font-bold tracking-tighter leading-none">
-                HMM
-              </span>
-            </span>
-            <h1 className="text-lg font-semibold text-ink-primary tracking-wide">
-              Human Maintenance Manual
-            </h1>
-          </div>
-          <p className="text-sm text-ink-tertiary pl-[42px]">
-            Sign in with a magic link
-          </p>
-        </div>
-
+    <div className="flex min-h-[100dvh] flex-col justify-center px-6 py-12">
+      <div className="mx-auto w-full max-w-sm animate-rise">
+        <Mark className="h-14 w-14" />
+        <h1 className="mt-6 text-[2.4rem] font-semibold leading-[1.05]">Human Maintenance Manual</h1>
+        <p className="mt-3 text-ink-soft">Your day, your signals and Claude's notes, in one place.</p>
         {sent ? (
-          <div className="bg-brand-500/[.08] border border-brand-500/20 rounded-xl p-5 text-center animate-fade-in">
-            <p className="text-sm font-medium text-brand-500">
-              Check your email
+          <div className="pebble mt-10 p-6 animate-rise">
+            <p className="font-display text-xl font-semibold">Check your inbox</p>
+            <p className="mt-1 text-sm text-ink-soft">
+              A sign-in link is on its way to <span className="font-semibold text-ink">{email}</span>.
             </p>
-            <p className="text-xs text-ink-secondary mt-1">
-              A sign-in link has been sent to {email}
-            </p>
+            <button className="mt-4 text-sm font-semibold text-sun" onClick={() => setSent(false)}>
+              Use a different email
+            </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-3">
+          <form onSubmit={submit} className="mt-10 space-y-3">
+            <label className="eyebrow block px-1" htmlFor="email">
+              Email
+            </label>
             <input
+              id="email"
               type="email"
               required
-              placeholder="your@email.com"
+              autoComplete="email"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-surface-2 border border-white/[.09] rounded-xl px-4 py-3 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-brand-500/50 focus:border-brand-500/60 transition-colors"
+              className="field"
             />
-            {error && <p className="text-xs text-red-400">{error}</p>}
-            <button
-              type="submit"
-              className="w-full py-3 rounded-xl bg-brand-500 text-surface-0 text-sm font-semibold hover:bg-brand-600 active:scale-[.97] transition-all"
-            >
-              Send magic link
-            </button>
+            {error && <p className="px-1 text-sm text-alarm">{error}</p>}
+            <PrimaryButton type="submit" disabled={busy}>
+              {busy ? 'Sending…' : 'Send me a sign-in link'}
+            </PrimaryButton>
           </form>
         )}
       </div>
@@ -94,20 +75,30 @@ function AuthGate() {
   );
 }
 
+function OldPlanRedirect() {
+  const { date } = useParams();
+  return <Navigate to={date ? `/plan/${date}` : '/plan'} replace />;
+}
+
 function AuthenticatedApp() {
   useNotificationActionHandler();
   return (
     <BrowserRouter>
       <Routes>
-        {/* Supabase OAuth 2.1 authorization UI — outside the app layout */}
+        {/* Supabase OAuth 2.1 consent: outside the app shell */}
         <Route path="/oauth/consent" element={<OAuthConsent />} />
-        <Route element={<Layout />}>
-          <Route index element={<Home />} />
-          <Route path="/hydration" element={<Hydration />} />
-          <Route path="/activity" element={<Activity />} />
-          <Route path="/nutrition" element={<Nutrition />} />
-          <Route path="/progress" element={<Progress />} />
-          <Route path="/settings" element={<Settings />} />
+        <Route element={<Shell />}>
+          <Route index element={<Today />} />
+          <Route path="/plan" element={<Plan />} />
+          <Route path="/plan/:date" element={<Plan />} />
+          <Route path="/trends" element={<Trends />} />
+          <Route path="/me" element={<Me />} />
+          {/* Old addresses, kept for notification links and bookmarks */}
+          <Route path="/hydration" element={<Navigate to="/" replace />} />
+          <Route path="/activity" element={<OldPlanRedirect />} />
+          <Route path="/nutrition" element={<OldPlanRedirect />} />
+          <Route path="/progress" element={<Navigate to="/trends" replace />} />
+          <Route path="/settings" element={<Navigate to="/me" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
@@ -116,5 +107,16 @@ function AuthenticatedApp() {
 }
 
 export default function App() {
-  return <AuthGate />;
+  useSkyClock();
+  const { session, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="grid min-h-[100dvh] place-items-center">
+        <span className="animate-breathe">
+          <Mark className="h-12 w-12" />
+        </span>
+      </div>
+    );
+  }
+  return session ? <AuthenticatedApp /> : <SignIn />;
 }
