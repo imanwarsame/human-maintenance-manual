@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { MealPlan } from '../types/index.ts';
 import { useMarkMealEaten } from '../hooks/useToday.ts';
+import Provenance from './Provenance.tsx';
 
 const MEAL_LABELS: Record<string, string> = {
   breakfast: 'Breakfast',
@@ -9,9 +10,21 @@ const MEAL_LABELS: Record<string, string> = {
   snack:     'Snack',
 };
 
+// When ticking off a meal on a past day, "now" would land on the wrong date, so
+// default to a typical time for that meal. The time is editable afterwards.
+const DEFAULT_EATEN_TIME: Record<string, string> = {
+  breakfast: '08:00',
+  lunch:     '13:00',
+  dinner:    '19:00',
+  snack:     '16:00',
+};
+
 interface Props {
   meal: MealPlan;
+  /** True on days that haven't happened yet: nothing can have been eaten. */
   readOnly?: boolean;
+  /** The day being viewed is before today: tick-offs need an explicit time. */
+  isPast?: boolean;
   onDelete?: (id: string) => void;
 }
 
@@ -27,9 +40,8 @@ function buildEatenAt(date: string, timeStr: string): string {
   return d.toISOString();
 }
 
-export default function MealPlanCard({ meal, readOnly = false, onDelete }: Props) {
+export default function MealPlanCard({ meal, readOnly = false, isPast = false, onDelete }: Props) {
   const [localEaten, setLocalEaten] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [editingTime, setEditingTime] = useState(false);
   const { mutate: markEaten, isPending } = useMarkMealEaten();
   const isEaten = meal.completion !== null || localEaten;
@@ -47,10 +59,15 @@ export default function MealPlanCard({ meal, readOnly = false, onDelete }: Props
           onClick={() => {
             if (!isEaten && !readOnly) {
               setLocalEaten(true);
-              markEaten({ mealId: meal.id });
+              markEaten(
+                isPast
+                  ? { mealId: meal.id, eaten_at: buildEatenAt(meal.date, DEFAULT_EATEN_TIME[meal.meal_type] ?? '12:00') }
+                  : { mealId: meal.id },
+              );
             }
           }}
           disabled={isPending || isEaten || readOnly}
+          aria-label={isEaten ? 'Eaten' : `Mark ${meal.meal_name} as eaten`}
           className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all duration-200 ${
             isEaten
               ? 'border-brand-500 bg-brand-500 scale-100'
@@ -60,7 +77,7 @@ export default function MealPlanCard({ meal, readOnly = false, onDelete }: Props
           }`}
         >
           {isEaten && (
-            <span className="text-surface-0 text-[10px] leading-none font-bold animate-fade-in">✓</span>
+            <span className="text-surface-0 text-[11px] leading-none font-bold animate-fade-in">✓</span>
           )}
         </button>
 
@@ -71,25 +88,19 @@ export default function MealPlanCard({ meal, readOnly = false, onDelete }: Props
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-xs text-ink-muted">{MEAL_LABELS[meal.meal_type]}</span>
+              <Provenance
+                kind={meal.created_by === 'claude' ? 'claude' : 'manual'}
+                glyphOnly
+                detail={meal.created_by === 'claude' ? 'Planned by Claude via MCP' : 'Added by you'}
+              />
               {onDelete && (
-                confirmDelete ? (
-                  <button
-                    onClick={() => onDelete(meal.id)}
-                    onBlur={() => setConfirmDelete(false)}
-                    className="text-xs text-red-400 font-medium px-1.5 py-0.5 rounded border border-red-400/30 hover:bg-red-400/10 transition-colors animate-fade-in"
-                    autoFocus
-                  >
-                    Confirm?
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => setConfirmDelete(true)}
-                    className="text-ink-muted hover:text-red-400 transition-colors text-sm leading-none active:scale-90"
-                    aria-label="Delete meal"
-                  >
-                    ✕
-                  </button>
-                )
+                <button
+                  onClick={() => onDelete(meal.id)}
+                  className="text-ink-muted hover:text-red-400 transition-colors text-sm leading-none active:scale-90 p-2 -m-2"
+                  aria-label={`Delete ${meal.meal_name}`}
+                >
+                  ✕
+                </button>
               )}
             </div>
           </div>

@@ -1,8 +1,13 @@
 import { Router } from 'express';
 import { syncRecentGarminActivities, syncAllGarminActivities } from './sync.js';
 import { ingestWellness, syncAllWellness } from './wellness.js';
+import { requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
+
+// Every route here triggers calls to intervals.icu (sync-all is a full
+// backfill), so none of them is public.
+router.use(requireAdmin);
 
 // On-demand sync of recent activities (admin use)
 router.post('/sync', async (req, res, next) => {

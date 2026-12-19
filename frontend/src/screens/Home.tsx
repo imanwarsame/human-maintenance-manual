@@ -5,6 +5,7 @@ import CoachingCard from '../components/CoachingCard.tsx';
 import ReadinessCard from '../components/ReadinessCard.tsx';
 import SummaryBar from '../components/SummaryBar.tsx';
 import MacroSummary from '../components/MacroSummary.tsx';
+import FreshnessLine from '../components/FreshnessLine.tsx';
 import type { MacroTargets } from '../types/index.ts';
 
 export default function Home() {
@@ -33,11 +34,11 @@ export default function Home() {
 
   return (
     <div className="animate-fade-in">
-      <div className="pb-5 flex items-baseline justify-between animate-fade-up">
+      <div className="flex items-baseline justify-between">
         <p className="text-sm text-ink-tertiary">{dateStr}</p>
         {!loadingToday && (
           <span
-            className={`text-[10px] font-semibold uppercase tracking-widest ${
+            className={`text-[11px] font-semibold uppercase tracking-widest ${
               isTrainingDay ? 'text-brand-500' : 'text-ink-muted'
             }`}
           >
@@ -45,8 +46,11 @@ export default function Home() {
           </span>
         )}
       </div>
+      <div className="pt-1.5 pb-5">
+        <FreshnessLine />
+      </div>
 
-      <div className="border-t border-white/[.06] py-5 animate-fade-up-1">
+      <div className="border-t border-white/[.06] py-5">
         <ReadinessCard />
         {showWeeklyTeaser && (
           <Link
@@ -58,15 +62,15 @@ export default function Home() {
         )}
       </div>
 
-      <div className="border-t border-white/[.06] py-5 animate-fade-up-2">
+      <div className="border-t border-white/[.06] py-5">
         <CoachingCard note={note} loading={loadingNote} />
       </div>
 
-      <div className="border-t border-white/[.06] py-5 animate-fade-up-3">
+      <div className="border-t border-white/[.06] py-5">
         <SummaryBar data={today} loading={loadingToday} />
       </div>
 
-      <div className="border-t border-white/[.06] pt-5 animate-fade-up-4">
+      <div className="border-t border-white/[.06] pt-5">
         <MacroSummary
           macroTargets={macroCtx?.value ?? null}
           calorieTarget={calorieTarget}

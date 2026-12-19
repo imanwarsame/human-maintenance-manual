@@ -13,6 +13,7 @@ import { useReadinessSeries } from '../hooks/useReadiness.ts';
 import { useWeeklyNote } from '../hooks/useToday.ts';
 import { useCorrelations, type CorrelationResult } from '../hooks/useCorrelations.ts';
 import type { CoachingNote } from '../types/index.ts';
+import Provenance, { formatWhen } from '../components/Provenance.tsx';
 
 function useInView(threshold = 0.1) {
   const ref = useRef<HTMLDivElement>(null);
@@ -368,7 +369,7 @@ function TrainingLoadSection({ data }: { data: TrainingLoadSummary }) {
         </div>
         {bandMeta ? (
           <span
-            className="text-[10px] font-semibold uppercase tracking-widest px-2 py-1 rounded-full"
+            className="text-[11px] font-semibold uppercase tracking-widest px-2 py-1 rounded-full"
             style={{ color: bandMeta.color, backgroundColor: `${bandMeta.color}1a` }}
           >
             {bandMeta.label}
@@ -414,9 +415,11 @@ function WeeklyDigestSection({ note }: { note: CoachingNote }) {
         >
           {expanded ? 'Collapse' : 'Expand'}
         </button>
-        <p className="text-xs text-ink-muted num">
-          {new Date(note.generated_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-        </p>
+        <Provenance
+          kind="claude"
+          label={`Claude · ${formatWhen(note.generated_at)}`}
+          detail={`Weekly readout written by Claude via MCP, ${formatWhen(note.generated_at)}`}
+        />
       </div>
     </div>
   );
@@ -832,20 +835,13 @@ function PatternsSection({ data }: { data: CorrelationResult[] }) {
 }
 
 function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
-  const [ref, inView] = useInView();
+  // Rendered immediately: hiding sections until they scroll into view made the
+  // page hard to scan, screenshot or print.
   return (
-    <div
-      ref={ref}
-      className="bg-surface-1 rounded-2xl border border-white/[.07] p-4 space-y-3"
-      style={{
-        opacity: inView ? 1 : 0,
-        transform: inView ? 'translateY(0)' : 'translateY(12px)',
-        transition: 'opacity 400ms ease-out, transform 400ms ease-out',
-      }}
-    >
-      <p className="text-[10px] font-semibold text-ink-tertiary uppercase tracking-widest">{title}</p>
+    <section className="bg-surface-1 rounded-2xl border border-white/[.07] p-4 space-y-3">
+      <h2 className="text-[11px] font-semibold text-ink-tertiary uppercase tracking-widest">{title}</h2>
       {children}
-    </div>
+    </section>
   );
 }
 

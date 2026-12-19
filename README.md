@@ -115,6 +115,10 @@ SUPABASE_SERVICE_KEY=your-service-role-key   # Never expose this to the frontend
 # Find the id in Supabase → Authentication → Users. If unset, the backend refuses every API and MCP request (503).
 ALLOWED_USER_ID=your-supabase-user-uuid
 
+# Optional: a long random string for running the sync and backfill endpoints with curl
+# (/garmin/*, /strava/webhook/sync-all). Without it they accept only your signed-in session token.
+SYNC_ADMIN_TOKEN=a-long-random-string   # e.g. openssl rand -hex 32
+
 # Garmin activity + wellness sync via intervals.icu (optional — skip if not syncing)
 INTERVALS_ICU_API_KEY=your-intervals-icu-api-key   # intervals.icu → Settings → Developer Settings
 INTERVALS_ICU_ATHLETE_ID=i123456                   # Optional — defaults to the key's owner
@@ -219,13 +223,13 @@ Activity and wellness sync flow: **Garmin → intervals.icu** (via Garmin's buil
 1. Create a free account at [intervals.icu](https://intervals.icu).
 2. In intervals.icu, go to Settings → scroll to **Garmin** under Integrations and connect your Garmin Connect account. Existing history syncs across automatically.
 3. Still in Settings, scroll to **Developer Settings** and generate an **API key**. Set it as `INTERVALS_ICU_API_KEY` on the backend. (Your athlete id — shown in the URL as `i123456` — can go in `INTERVALS_ICU_ATHLETE_ID`, but it defaults to the key's owner.)
-4. Backfill existing activities:
+4. Backfill existing activities. The sync endpoints need authentication: send `SYNC_ADMIN_TOKEN` (or your Supabase session's access token) as a bearer token:
 
 ```bash
-curl -X POST https://your-backend.example.com/garmin/sync-all
+curl -X POST https://your-backend.example.com/garmin/sync-all -H "Authorization: Bearer $SYNC_ADMIN_TOKEN"
 ```
 
-New activities appear within ~5 minutes of your watch syncing (backend polls intervals.icu). Trigger an immediate sync with `POST /garmin/sync` or by asking Claude to run the `sync_garmin` MCP tool.
+New activities appear within ~5 minutes of your watch syncing (backend polls intervals.icu). Trigger an immediate sync with `POST /garmin/sync` (same bearer token) or by asking Claude to run the `sync_garmin` MCP tool.
 
 Activities previously synced from Strava are kept; the Garmin sync skips any day/type that already has a Strava-sourced entry, so the backfill won't create duplicates.
 

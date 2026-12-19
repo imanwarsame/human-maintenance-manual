@@ -1,4 +1,5 @@
 import type { CoachingNote } from '../types/index.ts';
+import Provenance, { formatWhen } from './Provenance.tsx';
 
 interface Props {
   note: CoachingNote | null | undefined;
@@ -18,16 +19,21 @@ export default function CoachingCard({ note, loading }: Props) {
 
   if (!note) {
     return (
-      <p className="text-sm text-ink-tertiary italic">No coaching note for today yet.</p>
+      <p className="text-sm text-ink-tertiary">
+        No coaching note today. Claude writes one here when it's connected over MCP.
+      </p>
     );
   }
 
   return (
     <div className="pl-3 border-l-2 border-brand-500/40">
       <p className="text-sm text-ink-secondary leading-relaxed whitespace-pre-wrap">{note.content}</p>
-      <p className="text-xs text-ink-muted mt-2 num">
-        {new Date(note.generated_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-      </p>
+      <Provenance
+        kind="claude"
+        label={`Claude · ${formatWhen(note.generated_at)}`}
+        detail={`Coaching note written by Claude via MCP, ${formatWhen(note.generated_at)}`}
+        className="mt-2 num"
+      />
     </div>
   );
 }

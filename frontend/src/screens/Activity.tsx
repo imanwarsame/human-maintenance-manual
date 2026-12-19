@@ -5,6 +5,7 @@ import ActivityCard from '../components/ActivityCard.tsx';
 import WorkoutPlanCard from '../components/WorkoutPlanCard.tsx';
 import RunPlanCard from '../components/RunPlanCard.tsx';
 import type { Activity } from '../types/index.ts';
+import { useUndoDelete } from '../components/UndoToast.tsx';
 
 const TYPE_BG: Record<string, string> = {
   run:      'rgba(251,146,60,0.14)',
@@ -78,8 +79,21 @@ const TODAY = toDateStr(new Date());
 const FIFTEEN_MIN = 15 * 60 * 1000;
 
 function DayDetail({ date, activities }: { date: string; activities: Activity[] }) {
-  const { mutate: dismissActivity } = useDismissPlannedActivity();
-  const dayActivities = activities.filter((a) => a.date === date);
+  const { mutate: deleteNow } = useDismissPlannedActivity();
+  const { scheduleDelete, isPendingDelete } = useUndoDelete();
+  const dayActivities = activities.filter((a) => a.date === date && !isPendingDelete(a.id));
+
+  function dismissActivity(id: string) {
+    const a = activities.find((x) => x.id === id);
+    const type = a?.type ? a.type.charAt(0).toUpperCase() + a.type.slice(1) : 'Activity';
+    const synced = a && !a.is_planned && a.source !== 'manual';
+    scheduleDelete({
+      id,
+      message: a?.is_planned ? `Removed planned ${type.toLowerCase()} session` : `Deleted ${type.toLowerCase()} activity`,
+      note: synced ? 'The next wearable sync may import it again.' : undefined,
+      run: () => deleteNow(id),
+    });
+  }
   if (dayActivities.length === 0) {
     const label =
       date > TODAY
@@ -280,7 +294,7 @@ export default function Activity() {
 
           <div className="grid grid-cols-7 gap-1">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((h, i) => (
-              <p key={i} className="text-center text-[10px] text-ink-muted pb-1 font-medium">{h}</p>
+              <p key={i} className="text-center text-[11px] text-ink-muted pb-1 font-medium">{h}</p>
             ))}
             {monthCells.map((d, i) => {
               if (!d) return <div key={i} />;
@@ -326,7 +340,7 @@ export default function Activity() {
         </div>
       ) : (
         <div className="bg-surface-1 rounded-2xl border border-white/[.07] p-4 space-y-3 animate-fade-up-2">
-          <p className="text-[10px] font-semibold text-ink-tertiary uppercase tracking-widest">
+          <p className="text-[11px] font-semibold text-ink-tertiary uppercase tracking-widest">
             {new Date(selectedDate).toLocaleDateString('en-GB', {
               weekday: 'long',
               day: 'numeric',

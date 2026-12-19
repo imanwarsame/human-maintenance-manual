@@ -71,7 +71,7 @@ export default function Settings() {
 
       {/* Water Reminders */}
       <section className="space-y-3 animate-fade-up-1">
-        <h2 className="text-[10px] font-semibold text-ink-tertiary uppercase tracking-widest px-1">
+        <h2 className="text-[11px] font-semibold text-ink-tertiary uppercase tracking-widest px-1">
           Water Reminders
         </h2>
 
@@ -141,7 +141,7 @@ export default function Settings() {
 
       {/* Mobility Reminders */}
       <section className="space-y-3 animate-fade-up-2">
-        <h2 className="text-[10px] font-semibold text-ink-tertiary uppercase tracking-widest px-1">
+        <h2 className="text-[11px] font-semibold text-ink-tertiary uppercase tracking-widest px-1">
           Mobility Reminders
         </h2>
 
@@ -191,7 +191,7 @@ export default function Settings() {
 
       {/* Demo Mode */}
       <section className="space-y-3 animate-fade-up-3">
-        <h2 className="text-[10px] font-semibold text-ink-tertiary uppercase tracking-widest px-1">
+        <h2 className="text-[11px] font-semibold text-ink-tertiary uppercase tracking-widest px-1">
           Demo Mode
         </h2>
 

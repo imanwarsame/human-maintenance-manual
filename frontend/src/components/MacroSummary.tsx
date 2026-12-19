@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { MacroTargets, MacroDay } from '../types/index.ts';
+import Provenance from './Provenance.tsx';
 
 function macroBarColor(achieved: number, target: number): string {
   const pct = target > 0 ? achieved / target : 0;
@@ -65,7 +66,7 @@ export default function MacroSummary({ macroTargets, calorieTarget, achieved, is
           {macroRows.map(({ label, value, target, unit }, idx) => (
             <div key={label} className="space-y-1.5">
               <div className="flex items-baseline justify-between">
-                <span className="text-[10px] uppercase tracking-widest text-ink-tertiary">{label}</span>
+                <span className="text-[11px] uppercase tracking-widest text-ink-tertiary">{label}</span>
                 <span className="text-xs text-ink-primary font-medium num">
                   {value}
                   {target != null ? (
@@ -89,6 +90,14 @@ export default function MacroSummary({ macroTargets, calorieTarget, achieved, is
             </div>
           ))}
         </div>
+      )}
+
+      {(kcalTarget != null || macroRows.some((r) => r.target != null)) && (
+        <Provenance
+          kind="claude"
+          label={`${isTrainingDay ? 'Training' : 'Rest'}-day targets set by Claude`}
+          detail="Calorie and macro targets are stored in plan context and written by Claude over MCP"
+        />
       )}
     </div>
   );

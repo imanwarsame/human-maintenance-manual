@@ -1,3 +1,4 @@
+import Provenance from './Provenance.tsx';
 import type { RunPlan } from '../types/index.ts';
 
 const INTERVAL_LABEL: Record<string, string> = {
@@ -31,9 +32,12 @@ export default function RunPlanCard({ plan, notes, duration_mins }: Props) {
             {duration_mins && <p className="text-xs text-ink-tertiary num">{duration_mins} min</p>}
           </div>
         </div>
-        <span className="text-xs font-semibold text-blue-400 bg-blue-400/[.10] px-2 py-0.5 rounded-full border border-blue-400/20">
-          Planned
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-ink-secondary bg-white/[.05] px-2 py-0.5 rounded-full border border-white/[.09]">
+            Planned
+          </span>
+          <Provenance kind="claude" glyphOnly detail="Planned by Claude via MCP" />
+        </div>
       </div>
 
       <div className="flex gap-4 text-center">
@@ -52,7 +56,7 @@ export default function RunPlanCard({ plan, notes, duration_mins }: Props) {
 
       {plan.intervals && plan.intervals.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-[10px] font-medium text-ink-tertiary uppercase tracking-widest">Intervals</p>
+          <p className="text-[11px] font-medium text-ink-tertiary uppercase tracking-widest">Intervals</p>
           {plan.intervals.map((seg, i) => (
             <div key={i} className="flex items-center justify-between text-sm">
               <span className={`font-medium ${INTERVAL_COLOR[seg.type] ?? 'text-ink-secondary'}`}>

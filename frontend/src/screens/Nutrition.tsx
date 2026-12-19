@@ -5,6 +5,7 @@ import { usePlanContext } from '../hooks/usePlanContext.ts';
 import MealPlanCard from '../components/MealPlanCard.tsx';
 import MacroSummary from '../components/MacroSummary.tsx';
 import CommonMealPicker from '../components/CommonMealPicker.tsx';
+import { useUndoDelete } from '../components/UndoToast.tsx';
 import type { MealPlan, MealType, MacroTargets, Activity } from '../types/index.ts';
 
 const MEAL_ORDER: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
@@ -90,17 +91,27 @@ export default function Nutrition() {
   const rangeEnd = viewMode === 'week' ? weekEnd : monthEnd;
 
   const { data: dayMeals, isLoading } = useMealsForDate(selectedDate);
-  const { mutate: deleteMeal } = useDeleteMeal();
+  const { mutate: deleteMealNow } = useDeleteMeal();
+  const { scheduleDelete, isPendingDelete } = useUndoDelete();
   const { data: rangeMeals = [] } = useMealsForDateRange(rangeStart, rangeEnd);
   const { data: rangeActivities = [] } = useActivitiesForDateRange(rangeStart, rangeEnd);
   const dayActivities = rangeActivities.filter((a) => a.date === selectedDate);
   const { data: calorieCtx } = usePlanContext<{ training: number; rest: number }>('calorie_targets');
   const { data: macroCtx } = usePlanContext<MacroTargets>('macro_targets');
 
-  const sorted = [...(dayMeals ?? [])].sort(
+  function deleteMeal(id: string) {
+    const meal = dayMeals?.find((m) => m.id === id);
+    scheduleDelete({
+      id,
+      message: `Deleted ${meal?.meal_name ?? 'meal'}`,
+      run: () => deleteMealNow(id),
+    });
+  }
+
+  const sorted = [...(dayMeals ?? [])].filter((m) => !isPendingDelete(m.id)).sort(
     (a, b) => MEAL_ORDER.indexOf(a.meal_type) - MEAL_ORDER.indexOf(b.meal_type)
   );
-  const completedMeals = (dayMeals ?? []).filter((m) => m.completion !== null);
+  const completedMeals = sorted.filter((m) => m.completion !== null);
   const totalKcal = completedMeals.reduce((s, m) => s + (m.kcal ?? 0), 0);
   const totalProtein = completedMeals.reduce((s, m) => s + (m.protein_g ?? 0), 0);
   const totalCarbs = completedMeals.reduce((s, m) => s + (m.carbs_g ?? 0), 0);
@@ -116,6 +127,7 @@ export default function Nutrition() {
 
   const isToday = selectedDate === TODAY;
   const isFuture = selectedDate > TODAY;
+  const isPast = selectedDate < TODAY;
 
   function shiftDay(delta: number) {
     const d = new Date(selectedDate);
@@ -238,7 +250,7 @@ export default function Nutrition() {
 
           <div className="grid grid-cols-7 gap-px">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
-              <p key={i} className="text-center text-[10px] text-ink-muted py-1 font-medium">{d}</p>
+              <p key={i} className="text-center text-[11px] text-ink-muted py-1 font-medium">{d}</p>
             ))}
             {monthDays.map((d, i) => {
               if (!d) return <div key={i} />;
@@ -276,12 +288,10 @@ export default function Nutrition() {
         />
       </div>
 
-      {/* Common meal quick-add */}
-      {(isToday || isFuture) && (
-        <div className="animate-fade-up-2">
-          <CommonMealPicker date={selectedDate} />
-        </div>
-      )}
+      {/* Common meal quick-add, on any day: logging after the fact is the common case */}
+      <div className="animate-fade-up-2">
+        <CommonMealPicker date={selectedDate} />
+      </div>
 
       {/* Meal list */}
       {isLoading ? (
@@ -292,13 +302,15 @@ export default function Nutrition() {
         </div>
       ) : sorted.length === 0 ? (
         <div className="text-center py-12 text-sm text-ink-tertiary space-y-1 animate-fade-up-3">
-          <p>No meal plan {isFuture ? 'for this day yet' : 'for today yet'}.</p>
-          <p className="text-ink-muted text-xs">Ask Claude to plan your meals via the MCP server.</p>
+          <p>No meals {isFuture ? 'planned for this day yet' : isToday ? 'planned for today yet' : 'recorded for this day'}.</p>
+          <p className="text-ink-muted text-xs">
+            Add a common meal above, or ask Claude to plan meals over MCP.
+          </p>
         </div>
       ) : (
         <div className="space-y-3 animate-fade-up-3">
           {sorted.map((meal) => (
-            <MealPlanCard key={meal.id} meal={meal} readOnly={!isToday} onDelete={deleteMeal} />
+            <MealPlanCard key={meal.id} meal={meal} readOnly={isFuture} isPast={isPast} onDelete={deleteMeal} />
           ))}
         </div>
       )}

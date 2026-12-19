@@ -31,6 +31,11 @@ export async function handleDemoRequest<T>(path: string, method: string, body: u
   if (m === 'GET' && pathname === '/api/readiness/series') {
     return store.getReadinessSeries(qp.get('from') ?? '', qp.get('to') ?? '') as T;
   }
+  if (m === 'GET' && pathname === '/api/wellness') {
+    const from = qp.get('from') ?? '';
+    const to = qp.get('to') ?? '9999-12-31';
+    return store.getProgress().wellness.filter((w) => w.date >= from && w.date <= to) as T;
+  }
   if (m === 'GET' && pathname === '/api/training-load') return store.getTrainingLoad() as T;
   if (m === 'GET' && pathname === '/api/correlations') return store.getCorrelations() as T;
   if (m === 'GET' && pathname === '/api/exercise-weights') return store.getExerciseWeights() as T;
