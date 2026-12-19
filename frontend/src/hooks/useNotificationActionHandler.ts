@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLogWater } from './useToday.ts';
+import { todayStr } from '../lib/dates.ts';
 
 export function useNotificationActionHandler() {
   const { mutate: logWater } = useLogWater();
@@ -15,8 +16,7 @@ export function useNotificationActionHandler() {
     if (log) {
       const ml = parseInt(log, 10);
       if (ml > 0) {
-        const today = new Date().toISOString().slice(0, 10);
-        logWater({ amount_ml: ml, date: today });
+        logWater({ amount_ml: ml, date: todayStr() });
         window.history.replaceState({}, '', window.location.pathname);
       }
     }

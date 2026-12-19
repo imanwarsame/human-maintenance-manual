@@ -10,7 +10,7 @@ import type { ReadinessBand, ReadinessComponent, ReadinessSummary } from '../hoo
 import type { AcwrBand, DailyLoad, TrainingLoadSummary } from '../hooks/useTrainingLoad.ts';
 import type { CorrelationResult } from '../hooks/useCorrelations.ts';
 import type { ExerciseWeight } from '../hooks/useExerciseWeights.ts';
-import type { CommonMeal } from '../components/CommonMealPicker.tsx';
+import type { CommonMeal } from '../types/index.ts';
 import { addDays, clamp, isoAt, jitter, mean, mulberry32, nextId, offsetDateStr, std, toDateStr } from './utils.ts';
 
 export interface DemoDataset {
@@ -336,6 +336,7 @@ function buildActivities(now: Date, rand: () => number): Activity[] {
           notes: pick(RUN_NOTES, offset),
           is_planned: false,
           raw_json: {
+            start_date_local: `${dateStr}T07:10:00`,
             average_speed: Math.round((distance_km * 1000) / movingSecs * 100) / 100,
             average_cadence: 84 + Math.round(jitter(rand, 3)),
             total_elevation_gain: Math.round(clamp(30 + jitter(rand, 25), 0, 120)),
@@ -358,7 +359,7 @@ function buildActivities(now: Date, rand: () => number): Activity[] {
         avg_hr: isPlanned ? null : 151 + Math.round(jitter(rand, 6)),
         notes: pick(FOOTBALL_NOTES, offset),
         is_planned: isPlanned,
-        raw_json: isPlanned ? null : { calories: 520 },
+        raw_json: isPlanned ? null : { calories: 520, start_date_local: `${dateStr}T19:00:00` },
       });
     } else if (kind === 'mobility') {
       const exercises = isPlanned ? mobilityExercises().map((ex) => ({ ...ex, completed: false })) : undefined;

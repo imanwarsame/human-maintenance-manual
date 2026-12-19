@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../supabaseClient.ts';
+import { Mark } from '../ui/Mark.tsx';
 
 interface ConsentDetails {
   authorizationId: string;
@@ -37,10 +38,10 @@ function isKnownHost(host: string): boolean {
 function Row({ mark, label, children }: { mark: string; label: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-3">
-      <span aria-hidden="true" className="w-4 shrink-0 text-ink-tertiary text-sm leading-5">{mark}</span>
+      <span aria-hidden="true" className="w-5 shrink-0 text-ink-faint text-base leading-6">{mark}</span>
       <div className="min-w-0">
-        <p className="text-xs font-semibold text-ink-primary">{label}</p>
-        <p className="text-xs text-ink-secondary leading-relaxed">{children}</p>
+        <p className="text-sm font-semibold">{label}</p>
+        <p className="text-sm text-ink-soft leading-relaxed">{children}</p>
       </div>
     </div>
   );
@@ -112,29 +113,25 @@ export default function OAuthConsent() {
   const known = isKnownHost(host);
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8 bg-surface-0">
-      <div className="w-full max-w-sm space-y-6 animate-fade-up">
+    <div className="min-h-[100dvh] flex items-center justify-center px-5 py-10">
+      <div className="w-full max-w-sm space-y-6 animate-rise">
         <div className="flex items-center gap-2.5">
-          <span className="w-8 h-8 rounded bg-brand-500 flex items-center justify-center shrink-0">
-            <span className="text-surface-0 text-[11px] font-bold tracking-tighter leading-none">
-              HMM
-            </span>
-          </span>
-          <h1 className="text-lg font-semibold text-ink-primary tracking-wide">
+          <Mark className="h-11 w-11 shrink-0" />
+          <h1 className="text-[1.75rem] font-semibold leading-tight">
             {details ? `Connect ${details.clientName}` : 'Authorise access'}
           </h1>
         </div>
 
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-alarm">{error}</p>}
 
         {!details && !error && (
-          <div className="w-6 h-6 rounded-full border-2 border-brand-500 border-t-transparent animate-spin" />
+          <div className="w-6 h-6 rounded-full border-2 border-sun border-t-transparent animate-spin" />
         )}
 
         {details && (
           <div className="space-y-5">
-            <div className="bg-surface-2 border border-white/[.09] rounded-xl p-5 space-y-4">
-              <p className="text-sm text-ink-primary">
+            <div className="pebble p-5 space-y-4">
+              <p className="text-[15px]">
                 <span className="font-semibold">{details.clientName}</span> is asking to use your
                 Human Maintenance Manual. If you allow it, it can:
               </p>
@@ -145,22 +142,22 @@ export default function OAuthConsent() {
                 <Row mark="✗" label="It can't">{CANNOT}</Row>
               </div>
 
-              <dl className="pt-3 border-t border-white/[.07] grid grid-cols-[auto,1fr] gap-x-3 gap-y-1.5 text-xs">
-                <dt className="text-ink-tertiary">Signed in as</dt>
-                <dd className="text-ink-primary break-all">{details.email}</dd>
-                <dt className="text-ink-tertiary">Sends you back to</dt>
-                <dd className="text-ink-primary font-semibold break-all">{host}</dd>
+              <dl className="pt-4 border-t hairline grid grid-cols-[auto,1fr] gap-x-3 gap-y-1.5 text-sm">
+                <dt className="text-ink-faint">Signed in as</dt>
+                <dd className="break-all">{details.email}</dd>
+                <dt className="text-ink-faint">Sends you back to</dt>
+                <dd className="font-semibold break-all">{host}</dd>
               </dl>
 
               {!known && (
-                <p className="text-xs text-amber-400 leading-relaxed">
+                <p className="rounded-2xl bg-alarm/10 p-3 text-sm text-alarm leading-relaxed">
                   This app doesn't recognise {host}. Only allow access if you started this
                   connection yourself.
                 </p>
               )}
 
-              <details className="text-xs text-ink-tertiary">
-                <summary className="cursor-pointer hover:text-ink-secondary select-none">Technical details</summary>
+              <details className="text-xs text-ink-faint">
+                <summary className="cursor-pointer hover:text-ink-soft select-none">Technical details</summary>
                 <div className="mt-2 space-y-1.5">
                   <p className="break-all">Redirect URI: {details.redirectUri}</p>
                   <p>Scopes: {details.scopes.length > 0 ? details.scopes.join(' ') : 'none'}</p>
@@ -172,19 +169,19 @@ export default function OAuthConsent() {
               <button
                 disabled={busy}
                 onClick={() => decide(false)}
-                className="py-3 rounded-xl bg-surface-2 border border-white/[.15] text-ink-primary text-sm font-semibold hover:bg-surface-3 active:scale-[.97] transition-all disabled:opacity-40"
+                className="press py-4 rounded-full bg-cloud border hairline shadow-lift text-base font-semibold disabled:opacity-40"
               >
                 Deny
               </button>
               <button
                 disabled={busy}
                 onClick={() => decide(true)}
-                className="py-3 rounded-xl bg-surface-2 border border-brand-500/50 text-brand-500 text-sm font-semibold hover:bg-brand-500/10 active:scale-[.97] transition-all disabled:opacity-40"
+                className="press py-4 rounded-full bg-cloud border border-sun/60 shadow-lift text-base font-semibold text-sun disabled:opacity-40"
               >
                 Allow access
               </button>
             </div>
-            <p className="text-xs text-ink-muted leading-relaxed">
+            <p className="text-xs text-ink-faint leading-relaxed px-1">
               To disconnect later, remove the grant in your Supabase project's Authentication
               settings.
             </p>
