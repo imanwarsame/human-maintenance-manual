@@ -10,11 +10,24 @@ Built for one person, but designed so anyone can fork it and adapt it to their o
 - **Claude is the coach** — it reads your history and profile (via MCP tools like `get_week`, `get_plan_context`, `get_exercise_weights`) and writes meal plans, workout plans, and coaching notes back into the database. The app just renders whatever Claude (or you) put there.
 - **The app has no opinions** — there's no built-in nutrition or training algorithm. All "intelligence" — macro targets, progressive overload, meal variety, injury-aware programming — comes from Claude, driven by prompts you (or a scheduler) send it.
 
+### What's in the app
+
+| Screen | What it shows |
+|--------|---------------|
+| **Home** | Today at a glance: hydration, planned meals and macros, activities, the day's coaching note, and a readiness card |
+| **Hydration** | Quick-log water and see today's total against target |
+| **Activity** | Planned and logged sessions (gym and run plans), editable by hand |
+| **Nutrition** | The meal plan, marking meals eaten (with an editable eaten time), and common-meal quick picks |
+| **Progress** | Weekly readout, weekly volume, training load (ACWR), 30-day readiness, exercise progress, 5K times, body weight/composition, wellness (sleep, resting HR, HRV, VO2 max, steps), and statistically guarded patterns across them |
+| **Settings** | Push notification and reminder settings, and a demo-data mode for trying the UI without any data |
+
+There is also a `/oauth/consent` page, the screen where you approve an MCP client's access (see [Connecting Claude via MCP](#6-connecting-claude-via-mcp)).
+
 ### Scope
 
 - **Single-user by design.** There's no multi-tenancy, no user table, no per-user rows — one Supabase project is one person's data. See [Adapting for yourself](#12-adapting-for-yourself) for what multi-user support would take.
 - **Not a general fitness platform.** No social features, no coaching marketplace, no third-party athlete data beyond what Garmin/intervals.icu provides.
-- **Auth is minimal.** Magic-link login for the single user; Claude/MCP clients authenticate with a static bearer token, not per-user OAuth.
+- **Auth is single-user.** Magic-link login for the app, and OAuth 2.1 (with Supabase Auth as the authorisation server) for Claude/MCP clients. Both the REST API and `/mcp` accept only the one Supabase user named in `ALLOWED_USER_ID`; anyone else gets a 403.
 
 ## Architecture
 
@@ -24,10 +37,10 @@ Frontend (React/Vite PWA)  ──REST──▶  Backend (Express + MCP)  ──�
                                        Claude (via MCP/HTTP)
 ```
 
-- **Frontend**: React 19, mobile-responsive PWA, 6 screens (Home, Hydration, Activity, Nutrition, Progress, Settings)
-- **Backend**: Single Node.js/Express process — REST API on `/api`, MCP server on `/mcp`, Garmin sync endpoints on `/garmin`
+- **Frontend**: React 19, mobile-responsive PWA, 6 screens (Home, Hydration, Activity, Nutrition, Progress, Settings) plus the OAuth consent page
+- **Backend**: Single Node.js/Express process — REST API on `/api`, MCP server on `/mcp`, Garmin sync endpoints on `/garmin`, plus the legacy Strava routes on `/strava`
 - **Database**: Supabase (Postgres). Service key lives only in the backend.
-- **Auth**: Supabase magic link for the frontend. Claude connects via MCP bearer token only.
+- **Auth**: Supabase magic link for the frontend. Claude connects to `/mcp` with OAuth 2.1: Supabase Auth issues the tokens, the backend verifies them, and the frontend's `/oauth/consent` page is where you approve a client. No static tokens.
 - **Activity & wellness sync**: Garmin → intervals.icu (via Garmin's built-in integration) → this app via the intervals.icu API
 - **Push notifications**: Web push (VAPID) for hydration and mobility reminders, configured on the Settings screen
 
@@ -68,6 +81,8 @@ supabase/migrations/009_body_composition.sql
 supabase/migrations/010_health_incidents.sql
 supabase/migrations/011_wellness.sql
 supabase/migrations/012_body_weight_source.sql
+supabase/migrations/013_session_rpe.sql
+supabase/migrations/014_meal_completion_unique.sql
 ```
 
 Paste each file's contents into the SQL editor and click Run. Order matters — later migrations depend on earlier ones.
@@ -75,8 +90,10 @@ Paste each file's contents into the SQL editor and click Run. Order matters — 
 ### Auth setup
 
 1. In Supabase dashboard → Authentication → Providers, confirm **Email** is enabled.
-2. Go to Authentication → URL Configuration. Add your frontend URL to **Redirect URLs** (e.g. `https://your-frontend.example.com`).
+2. Go to Authentication → URL Configuration. Set the **Site URL** to your frontend URL (e.g. `https://your-frontend.example.com`) and add `https://your-frontend.example.com/**` to **Redirect URLs**. The Site URL matters twice: magic links return to it, and the OAuth consent page address is built from it.
 3. The app uses magic link (passwordless) login — no password setup needed.
+4. Sign in once so your user exists, then copy your user's UUID from Authentication → Users. This is `ALLOWED_USER_ID` below. Consider disabling new sign-ups in your Supabase Auth settings, since the app is single-user (the allow-list already blocks other users from your data either way).
+5. Set up the OAuth server for Claude — see [Connecting Claude via MCP](#6-connecting-claude-via-mcp).
 
 ---
 
@@ -87,18 +104,16 @@ Paste each file's contents into the SQL editor and click Run. Order matters — 
 ```env
 # Server
 PORT=3000
-APP_URL=http://localhost:3000          # Public URL of the backend (update after deploying)
-FRONTEND_URL=http://localhost:5173     # Public URL of the frontend (update after deploying)
+APP_URL=http://localhost:3000          # Public URL of the backend (update after deploying). Also published in the OAuth metadata MCP clients read
+FRONTEND_URL=http://localhost:5173     # Public URL of the frontend (update after deploying). The only origin CORS allows
 
 # Supabase
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_KEY=your-service-role-key   # Never expose this to the frontend
 
-# Single-user allow-list: only this Supabase user may use /api and /mcp (OAuth 2.1 via Supabase Auth)
-# (find your id in Supabase → Authentication → Users). Unset = all MCP requests refused.
+# Single-user allow-list: only this Supabase user may use /api and /mcp.
+# Find the id in Supabase → Authentication → Users. If unset, the backend refuses every API and MCP request (503).
 ALLOWED_USER_ID=your-supabase-user-uuid
-# Public URL of this backend (used in the OAuth metadata served for MCP clients)
-APP_URL=https://your-backend.example.com
 
 # Garmin activity + wellness sync via intervals.icu (optional — skip if not syncing)
 INTERVALS_ICU_API_KEY=your-intervals-icu-api-key   # intervals.icu → Settings → Developer Settings
@@ -128,7 +143,10 @@ npx web-push generate-vapid-keys
 VITE_API_URL=http://localhost:3000           # Backend URL
 VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-key        # Safe to expose — RLS enforced
+VITE_VAPID_PUBLIC_KEY=your-vapid-public-key # Same value as the backend's VAPID_PUBLIC_KEY (needed for push)
 ```
+
+`VITE_*` values are baked in when the frontend is **built**, so changing one means redeploying the frontend.
 
 ---
 
@@ -148,36 +166,39 @@ Open `http://localhost:5173`, enter your email, and check your inbox for the mag
 
 ## 4. Deploying
 
-The frontend and backend deploy as two separate services, each built from its own subdirectory.
+The frontend and backend deploy as two services built from the same repository. The repo is an npm workspaces monorepo with one lockfile at the root, so both services build from the **repository root** (not from a subdirectory) and select their workspace with a script.
 
-> **Reminder: current hosting, and the backend does not auto-deploy.**
+> **Current hosting: both services run on Railway, in one project.** Each is connected to the `main` branch of the GitHub repo, so a merge to `main` redeploys it automatically — nothing to trigger by hand. A watch pattern on each service means a backend-only change doesn't rebuild the frontend, and vice versa.
 >
-> | Service | Host | Deploys on merge to `main`? |
-> |---|---|---|
-> | Frontend (`frontend/`) | Cloudflare Workers | Yes, automatically |
-> | Backend (`backend/`) | Render | **No, trigger a manual deploy** |
+> | Service | Build command | Start command | Watch patterns | Healthcheck |
+> |---|---|---|---|---|
+> | `backend` | `npm run build:backend` | `npm run start --workspace=backend` | `backend/**`, `package.json`, `package-lock.json` | `/health` |
+> | `frontend` | `npm run build:frontend` | `npm run start --workspace=frontend` | `frontend/**`, `package.json`, `package-lock.json` | `/` |
 >
-> After merging anything that touches `backend/` (API routes, queries, MCP tools, scheduler), open the Render dashboard → backend service → **Manual Deploy → Deploy latest commit**. A Cloudflare deploy alone only ships the UI, so backend fixes won't show up until Render is redeployed.
+> Railway shows a deploy as failed, and keeps serving the previous one, if the build fails or the healthcheck doesn't pass.
 
 ### Backend
 
-The backend needs a persistent process (not serverless), since it also runs a 5-minute polling loop for Garmin/wellness sync and scheduled reminder jobs. Fly.io, Render, or any other platform that runs a long-lived Node.js process will work.
+The backend needs a persistent process (not serverless), since it also runs a 5-minute polling loop for Garmin/wellness sync and scheduled reminder jobs. Railway, Render, Fly.io, or any platform that runs a long-lived Node.js process will work.
 
 1. Push your repo to GitHub.
-2. Create a service pointed at your repo with root directory **`backend/`**.
-3. Set the build command to `npm run build` and the start command to `npm run start`.
-4. Add all backend environment variables in the service's dashboard.
-5. Once deployed, copy the generated URL and update the backend `APP_URL` variable to match it.
+2. Create a service from the repo, with the build and start commands above, and make sure dev dependencies are installed during the build (TypeScript is needed to compile). Don't set `NODE_ENV=production` as a build-time variable, because it makes `npm ci` skip them.
+3. Add all backend environment variables in the service's dashboard.
+4. Generate a public domain, then set `APP_URL` to it.
+
+Run **one** backend at a time. The reminder jobs and Garmin polling run inside the process, so two copies send duplicate push notifications.
 
 ### Frontend
 
-Vercel, Netlify, or any static host works — the frontend builds to a static bundle.
+Any static host works — the frontend builds to a static bundle (`frontend/dist`). The start script serves it with `serve` in single-page-app mode.
 
-1. Create a service pointed at your repo with root directory **`frontend/`**.
-2. Set the build command to `npm run build` and serve the `dist/` output (e.g. `npx serve -s dist -l $PORT`).
-3. Add all frontend environment variables, pointing `VITE_API_URL` at your backend URL.
-4. Update `FRONTEND_URL` in the backend variables to match the frontend URL.
-5. Update your Supabase redirect URL in Authentication settings to include the frontend URL.
+1. Create a service from the repo, with the build and start commands above.
+2. Add the frontend environment variables. Point `VITE_API_URL` at the backend URL. On Railway this can be a reference to the backend service's public domain.
+3. Attach your custom domain if you have one. With a DNS provider such as GoDaddy that means adding the CNAME and TXT verification records the host shows you; the certificate is issued automatically once DNS resolves.
+4. Set `FRONTEND_URL` on the backend to the frontend URL (the backend allows exactly one CORS origin).
+5. Update Supabase's Site URL and Redirect URLs to the frontend URL (see [Auth setup](#auth-setup)).
+
+Push notification subscriptions belong to a site address. If you move the frontend to a new domain, re-enable notifications on the new one (and reinstall the PWA if you had added it to a home screen).
 
 ### Health check
 
@@ -222,35 +243,48 @@ Weight and body fat reported by intervals.icu also flow into the existing `body_
 
 ## 6. Connecting Claude via MCP
 
-Claude connects to the backend MCP server over the streamable HTTP transport (a single stateless `/mcp` endpoint — no session persistence). Set this up in your Claude Desktop config.
+Claude connects to the backend MCP server over the streamable HTTP transport (a single stateless `/mcp` endpoint — no session persistence). Access uses **OAuth 2.1**, with Supabase Auth as the authorisation server and your backend as the resource server:
 
-### Claude Desktop
+1. A client calls `/mcp` without a token and gets a `401` pointing at `/.well-known/oauth-protected-resource`.
+2. That metadata names Supabase as the authorisation server, and the client finds its endpoints there.
+3. The client sends you to Supabase, which redirects to the app's **`/oauth/consent`** page. You sign in (magic link) and approve.
+4. The client exchanges the code for a token and calls `/mcp` with it. The backend checks the token with Supabase and requires the user to match `ALLOWED_USER_ID`.
 
-MCP access uses OAuth 2.1 with Supabase Auth as the authorization server. Enable it under Supabase → Authentication → OAuth Server (authorization path `/oauth/consent`, dynamic client registration on). The first connection opens a browser window to sign in and approve the client on the app's `/oauth/consent` page; there is no static token.
+There is no static token to leak or rotate.
 
-Open `claude_desktop_config.json` (Mac: `~/Library/Application Support/Claude/claude_desktop_config.json`) and add:
+### Supabase setup
 
-```json
-{
-  "mcpServers": {
-    "human-maintenance-manual": {
-      "url": "https://your-backend.example.com/mcp"
-    }
-  }
-}
-```
+1. **Enable the OAuth server.** Authentication → OAuth Server: enable it and set the **Authorization Path** to `/oauth/consent` (it is joined to your Site URL).
+2. **Leave dynamic client registration off.** With it on, any MCP client can register itself with your project. You would still have to approve each one, but it is better not to allow it for a single-user app.
+3. **Register one client for Claude.** Authentication → OAuth Apps → Add a new client:
+   - **Redirect URIs:** Claude's callback, `https://claude.ai/api/mcp/auth_callback`. Add `https://claude.com/api/mcp/auth_callback` too if your Claude app uses that host.
+   - **Client type:** Confidential.
+   - **Token endpoint authentication method:** `client_secret_post`. Claude sends the secret in the request body, and Supabase rejects it with `client is registered for 'client_secret_basic' but 'client_secret_post' was used` if this is left at the default.
+   - Copy the client ID and secret. The secret is shown once.
+4. Check discovery works: `https://<project-ref>.supabase.co/.well-known/oauth-authorization-server/auth/v1` should return JSON.
 
-For local development use `http://localhost:3000/mcp`.
+### Claude (web, desktop and mobile)
 
-Restart Claude Desktop and verify the connection — you should see the MCP tools available in a new conversation.
+In Claude → Settings → Connectors, add a custom connector:
 
-### Claude.ai (web)
+- **URL:** `https://your-backend.example.com/mcp`
+- **Advanced settings:** the OAuth client ID and secret from the step above.
 
-In Claude.ai → Settings → Integrations, add a new integration with the same URL and Authorization header. This enables MCP tools in the web interface.
+Claude opens a browser window to sign in and approve on your `/oauth/consent` page. After that the MCP tools are available in new conversations.
 
-### Other LLMs
+### Other MCP clients
 
-Any LLM client that supports MCP over streamable HTTP can connect using the same URL and bearer token. The MCP spec is model-agnostic — swap Claude for any compatible client.
+Any client that supports MCP over streamable HTTP with OAuth 2.1 (authorisation code flow with PKCE) can connect using the same URL. Register it as its own client in Supabase with that client's redirect URI. The MCP spec is model-agnostic.
+
+### Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| "Automatic client registration isn't supported" | Dynamic registration is off and no client ID/secret was entered in the connector's advanced settings |
+| "Couldn't finish connecting" after you approve | Check Supabase's Auth logs. A `client_secret_basic` / `client_secret_post` mismatch (see above) or a redirect URI that isn't registered are the usual causes |
+| `401` on `/mcp` after a successful sign-in | The backend logs `MCP auth rejected: …` with the reason |
+| `403` | The token belongs to a user other than `ALLOWED_USER_ID` |
+| `503` | `ALLOWED_USER_ID` is not set on the backend |
 
 ---
 
@@ -317,7 +351,7 @@ Use update_plan_context to set:
 
 Then open the app in your browser and accept the notification permission prompt. Notifications are delivered even when the app is closed (as long as the browser is running).
 
-VAPID keys must be set in your backend env vars for push to work.
+The VAPID keys must be set in the backend env vars, and the public key also as `VITE_VAPID_PUBLIC_KEY` on the frontend, for push to work.
 
 ---
 
@@ -413,13 +447,13 @@ say so plainly rather than narrating noise as trend.
 Then call write_coaching_note with note_type: "weekly" and today's date.
 ```
 
-To automate this, create a Routine (a scheduled trigger that fires the prompt above into a fresh Claude session) targeting Sunday evening in your local timezone — for example `0 16 * * 0` UTC for 18:00 CEST. Re-check the cron expression at DST changeovers, since it's stored in UTC. The Routine needs your deployed backend's `/mcp` URL to actually reach your data (the connector must be authorised via OAuth) (see §6).
+To automate this, create a Routine (a scheduled trigger that fires the prompt above into a fresh Claude session) targeting Sunday evening in your local timezone — for example `0 16 * * 0` UTC for 18:00 CEST. Re-check the cron expression at DST changeovers, since it's stored in UTC. The Routine needs access to your MCP connector to reach your data, so authorise the connector through OAuth first (see [§6](#6-connecting-claude-via-mcp)); the old static bearer token no longer exists.
 
 ---
 
 ## 10. MCP tools reference
 
-The backend exposes 35 tools to Claude across 9 modules (`backend/src/mcp/tools/`).
+The backend exposes 40 tools to Claude across 13 modules (`backend/src/mcp/tools/`).
 
 ### Summary
 | Tool | Description |
@@ -508,6 +542,11 @@ The backend exposes 35 tools to Claude across 9 modules (`backend/src/mcp/tools/
 |------|-------------|
 | `get_weekly_digest_data` | Everything needed to write a weekly "State of You" readout in one call: training/readiness trend vs the prior week, wellness, nutrition, hydration, body comp, incidents, and prior notes |
 
+### Correlations
+| Tool | Description |
+|------|-------------|
+| `get_correlations` | Lagged correlations between wellness, training, nutrition, and readiness metrics (default 180-day window), filtered by sample size, strength, and Holm-Bonferroni-corrected significance. Associations, not causal claims — shown on the Progress screen as "Patterns" |
+
 ---
 
 ## 11. Data schema
@@ -517,9 +556,9 @@ Tables created by the migrations:
 | Table | Description |
 |-------|-------------|
 | `hydration_logs` | Water intake entries |
-| `activities` | Training sessions (Garmin-synced or manual). `is_planned` flag distinguishes planned vs logged. |
+| `activities` | Training sessions (Garmin-synced or manual). `is_planned` flag distinguishes planned vs logged; optional `session_rpe` overrides the effort used for training load (ACWR). |
 | `meal_plans` | Claude-written or manual meal plan entries |
-| `meal_completions` | Timestamps when meals were eaten |
+| `meal_completions` | Timestamps when meals were eaten (one row per meal; editing the time updates it) |
 | `coaching_notes` | Daily and weekly notes from Claude |
 | `plan_context` | Key/value store for profile, targets, training schedule, Strava tokens |
 | `exercise_weights` | Current working weights per exercise |
@@ -538,9 +577,9 @@ Full column definitions are in `supabase/migrations/002_tables.sql` and subseque
 The system was built for one person but the only hardcoded assumptions are in `plan_context`. Everything else (meals, workouts, targets, preferences) lives in the database and is set by Claude at your direction.
 
 **To make it yours:**
-1. Deploy the infrastructure following steps 1–6.
+1. Deploy the infrastructure following steps 1–6, including `ALLOWED_USER_ID` and the Supabase OAuth setup.
 2. Log in with your email address.
-3. Connect Claude to the MCP server.
+3. Connect Claude to the MCP server (OAuth, §6).
 4. Tell Claude about yourself — goals, schedule, dietary preferences, injuries, current fitness level — and ask it to populate `plan_context`.
 5. Ask Claude to write your first week of meals and workouts.
 6. Set up the recurring routines (step 9) on whatever scheduler you prefer.
