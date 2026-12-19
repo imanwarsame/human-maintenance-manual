@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { syncStravaActivity, syncAllStravaActivities } from './sync.js';
+import { requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -28,8 +29,9 @@ router.post('/', async (req, res) => {
   }
 });
 
-// One-time backfill (admin use)
-router.post('/sync-all', async (_req, res, next) => {
+// One-time backfill (admin use). Strava's own callbacks above stay public,
+// because Strava has to reach them without credentials.
+router.post('/sync-all', requireAdmin, async (_req, res, next) => {
   try {
     const count = await syncAllStravaActivities();
     res.json({ synced: count });

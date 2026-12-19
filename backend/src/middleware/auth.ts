@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { supabase } from '../db/supabase.js';
 
@@ -32,4 +33,24 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     console.error('Token verification failed:', err);
     res.status(500).json({ error: 'Authentication failed' });
   }
+}
+
+function sha256(value: string): Buffer {
+  return createHash('sha256').update(value).digest();
+}
+
+// For admin endpoints (sync and backfill) that are run with curl as well as from
+// a signed-in session. Accepts SYNC_ADMIN_TOKEN as a bearer token when that is
+// set, and otherwise falls back to the normal single-user session check.
+export async function requireAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const adminToken = process.env.SYNC_ADMIN_TOKEN;
+  const header = req.headers.authorization;
+  if (adminToken && header?.startsWith('Bearer ')) {
+    // Hash both sides so the comparison is constant-time whatever their lengths.
+    if (timingSafeEqual(sha256(header.slice(7)), sha256(adminToken))) {
+      next();
+      return;
+    }
+  }
+  await requireAuth(req, res, next);
 }
