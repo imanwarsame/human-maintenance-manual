@@ -49,7 +49,7 @@ Single Node.js process running Express + MCP server together.
 - `db/queries/` — all Supabase query functions (never query from route handlers directly)
 - `mcp/server.ts` — MCP server (stateless streamable HTTP transport at `/mcp`) with 40 tools across 13 modules: `summaryTools`, `hydrationTools`, `activityTools`, `mealTools`, `coachingTools`, `planContextTools`, `bodyCompositionTools`, `healthIncidentTools`, `wellnessTools`, `trainingLoadTools`, `readinessTools`, `digestTools`, `correlationTools`
 - `mcp/auth.ts` — OAuth 2.1 resource-server auth for `/mcp`: Supabase Auth is the authorization server; verifies the access token and requires `ALLOWED_USER_ID`; serves `/.well-known/oauth-protected-resource`. Consent UI is the frontend `/oauth/consent` route
-- `middleware/` — `errorHandler`, `auth` (JWT verification for REST routes)
+- `middleware/` — `errorHandler`, `auth` (JWT verification for REST routes; only `ALLOWED_USER_ID` is accepted)
 - `garmin/` — Garmin → intervals.icu → app activity + wellness sync (5-min polling + on-demand sync endpoints)
 - `strava/` — legacy OAuth flow and webhook receiver (Strava's API now requires a paid subscription)
 - `scheduler/` — cron-based hydration and mobility reminder jobs (web push)

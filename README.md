@@ -94,7 +94,7 @@ FRONTEND_URL=http://localhost:5173     # Public URL of the frontend (update afte
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_KEY=your-service-role-key   # Never expose this to the frontend
 
-# MCP auth — OAuth 2.1 via Supabase Auth. Only this Supabase user may use /mcp
+# Single-user allow-list: only this Supabase user may use /api and /mcp (OAuth 2.1 via Supabase Auth)
 # (find your id in Supabase → Authentication → Users). Unset = all MCP requests refused.
 ALLOWED_USER_ID=your-supabase-user-uuid
 # Public URL of this backend (used in the OAuth metadata served for MCP clients)
