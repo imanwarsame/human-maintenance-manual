@@ -14,16 +14,22 @@ import { Skeleton } from '../ui/controls.tsx';
 import { useUndoDelete } from '../ui/UndoToast.tsx';
 import { useDay, useCoachingNote, useWeeklyNote, useLogWater, useMarkMealEaten } from '../hooks/useToday.ts';
 import WaterCard from './WaterCard.tsx';
+import SunLine from './SunLine.tsx';
 import DayCalendar from './DayCalendar.tsx';
 import { setNavDirection } from '../lib/nav.ts';
 import { useWaterTarget, useFuelTargets, isTrainingDay } from '../lib/targets.ts';
-import { phaseAt } from '../lib/sky.ts';
 import { addDays, clock, dayLabel, parseDate, todayStr } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
 import { Count, useArrived } from '../lib/motion.tsx';
 import type { Activity, MealPlan, TodaySummary } from '../types/index.ts';
 
-const GREETING = { dawn: 'Good morning', day: 'Good afternoon', dusk: 'Good evening', night: 'Still up?' } as const;
+// By the clock, not the sky: a 16:30 sunset in December is still the afternoon.
+function greetingAt(h: number): string {
+  if (h >= 4 && h < 12) return 'Good morning';
+  if (h >= 12 && h < 18) return 'Good afternoon';
+  if (h >= 18 && h < 23) return 'Good evening';
+  return 'Still up?';
+}
 const MEAL_ORDER = ['breakfast', 'lunch', 'snack', 'dinner'];
 
 // The home page is a day. "/" is today; "/day/YYYY-MM-DD" is an earlier one.
@@ -45,9 +51,8 @@ function Day({ date }: { date: string }) {
   const [meal, setMeal] = useState<MealPlan | null>(null);
   const [activity, setActivity] = useState<Activity | null>(null);
   const [calendar, setCalendar] = useState(false);
-  const phase = phaseAt();
   const h = new Date().getHours();
-  const greeting = phase === 'day' && h < 12 ? 'Good morning' : GREETING[phase];
+  const greeting = greetingAt(h);
   const long = parseDate(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
   function go(to: string) {
@@ -107,7 +112,10 @@ function Day({ date }: { date: string }) {
         />
       )}
       <div className="-mt-3 mb-4 flex items-center justify-between gap-3">
-        {live ? <FreshnessLine /> : <p className="text-xs text-ink-faint">Looking back. Anything here can still be changed.</p>}
+        <div className="min-w-0 space-y-1">
+          {live ? <FreshnessLine /> : <p className="text-xs text-ink-faint">Looking back. Anything here can still be changed.</p>}
+          <SunLine date={date} />
+        </div>
         <div className="flex shrink-0 items-center text-ink-faint" aria-label="Move by a day">
           <button className="press grid h-8 w-8 place-items-center rounded-full" aria-label="Day before" onClick={() => go(addDays(date, -1))}>
             <Icon name="back" className="h-4 w-4" />
