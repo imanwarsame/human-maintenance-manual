@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '../shell/Shell.tsx';
 import { useLog } from '../shell/LogSheets.tsx';
@@ -12,10 +12,13 @@ import SwipeRow from '../ui/SwipeRow.tsx';
 import { Icon, activityIcon } from '../ui/icons.tsx';
 import { Skeleton } from '../ui/controls.tsx';
 import { useUndoDelete } from '../ui/UndoToast.tsx';
-import { useToday, useCoachingNote, useWeeklyNote, useLogWater, useMarkMealEaten } from '../hooks/useToday.ts';
+import { useDay, useCoachingNote, useWeeklyNote, useLogWater, useMarkMealEaten } from '../hooks/useToday.ts';
+import WaterCard from './WaterCard.tsx';
+import DayCalendar from './DayCalendar.tsx';
+import { setNavDirection } from '../lib/nav.ts';
 import { useWaterTarget, useFuelTargets, isTrainingDay } from '../lib/targets.ts';
 import { phaseAt } from '../lib/sky.ts';
-import { todayStr } from '../lib/dates.ts';
+import { addDays, clock, dayLabel, parseDate, todayStr } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
 import { Count, useArrived } from '../lib/motion.tsx';
 import type { Activity, MealPlan, TodaySummary } from '../types/index.ts';
@@ -23,34 +26,122 @@ import type { Activity, MealPlan, TodaySummary } from '../types/index.ts';
 const GREETING = { dawn: 'Good morning', day: 'Good afternoon', dusk: 'Good evening', night: 'Still up?' } as const;
 const MEAL_ORDER = ['breakfast', 'lunch', 'snack', 'dinner'];
 
+// The home page is a day. "/" is today; "/day/YYYY-MM-DD" is an earlier one.
+// Swipe sideways to move a day at a time, or open the calendar to jump.
 export default function Today() {
-  const { data: today, isLoading } = useToday();
+  const params = useParams();
+  const now = todayStr();
+  const asked = params.date;
+  if (asked !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(asked) || asked >= now)) return <Navigate to="/" replace />;
+  const date = asked ?? now;
+  return <Day key={date} date={date} />;
+}
+
+function Day({ date }: { date: string }) {
+  const now = todayStr();
+  const live = date === now;
+  const navigate = useNavigate();
+  const { data: day, isLoading } = useDay(date);
   const [meal, setMeal] = useState<MealPlan | null>(null);
   const [activity, setActivity] = useState<Activity | null>(null);
+  const [calendar, setCalendar] = useState(false);
   const phase = phaseAt();
   const h = new Date().getHours();
   const greeting = phase === 'day' && h < 12 ? 'Good morning' : GREETING[phase];
-  const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const long = parseDate(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  function go(to: string) {
+    if (to > now || to === date) return;
+    tick(8);
+    setNavDirection(to < date ? 'back' : 'forward');
+    navigate(to === now ? '/' : `/day/${to}`, { replace: true, viewTransition: true });
+  }
+
+  // Sideways swipes anywhere on the page, except on rows that swipe
+  // themselves and on the glass (which you hold).
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  function touchStart(e: React.TouchEvent) {
+    const t = e.target as HTMLElement;
+    if (e.touches.length !== 1 || t.closest('[data-swipe-row],[data-no-day-swipe],input,textarea')) {
+      swipe.current = null;
+      return;
+    }
+    swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }
+  function touchEnd(e: React.TouchEvent) {
+    const s = swipe.current;
+    swipe.current = null;
+    if (!s) return;
+    const dx = e.changedTouches[0].clientX - s.x;
+    const dy = e.changedTouches[0].clientY - s.y;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    go(addDays(date, dx > 0 ? -1 : 1));
+  }
+
+  const calendarButton = (
+    <button
+      className="press grid h-10 w-10 place-items-center rounded-full text-ink-faint hover:text-ink-soft"
+      aria-label="Go to a day"
+      onClick={() => setCalendar(true)}
+    >
+      <Icon name="calendar" className="h-5 w-5" />
+    </button>
+  );
 
   return (
-    <div className="stagger">
-      <PageHeader eyebrow={date} title={greeting} />
-      <div className="-mt-3 mb-4">
-        <FreshnessLine />
+    <div className="stagger min-h-[80vh]" onTouchStart={touchStart} onTouchEnd={touchEnd}>
+      {live ? (
+        <PageHeader eyebrow={long} title={greeting} right={calendarButton} />
+      ) : (
+        <PageHeader
+          eyebrow={long}
+          title={dayLabel(date) === 'Yesterday' ? 'Yesterday' : parseDate(date).toLocaleDateString('en-GB', { weekday: 'long' })}
+          right={
+            <>
+              {calendarButton}
+              <button className="press rounded-full bg-sun/15 px-3 py-1.5 text-xs font-semibold text-sun" onClick={() => go(now)}>
+                Today
+              </button>
+            </>
+          }
+        />
+      )}
+      <div className="-mt-3 mb-4 flex items-center justify-between gap-3">
+        {live ? <FreshnessLine /> : <p className="text-xs text-ink-faint">Looking back. Anything here can still be changed.</p>}
+        <div className="flex shrink-0 items-center text-ink-faint" aria-label="Move by a day">
+          <button className="press grid h-8 w-8 place-items-center rounded-full" aria-label="Day before" onClick={() => go(addDays(date, -1))}>
+            <Icon name="back" className="h-4 w-4" />
+          </button>
+          <button
+            className="press grid h-8 w-8 place-items-center rounded-full disabled:opacity-25"
+            aria-label="Day after"
+            disabled={live}
+            onClick={() => go(addDays(date, 1))}
+          >
+            <Icon name="chevron" className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
-      {isLoading || !today ? (
+      {isLoading || !day ? (
         <Skeleton className="mx-auto aspect-square w-full max-w-[22rem] !rounded-full" />
       ) : (
-        <TodayDial today={today} onOpenMeal={setMeal} onOpenActivity={setActivity} />
+        <TodayDial today={day} live={live} onOpenMeal={setMeal} onOpenActivity={setActivity} />
       )}
 
       <div className="mt-8 space-y-4 stagger">
-        <Condition />
-        <ClaudeNote />
-        {today && <StillToDo today={today} onOpenMeal={setMeal} onOpenActivity={setActivity} />}
-        {today && <Fuel today={today} />}
+        {live && <Condition />}
+        {live && <ClaudeNote />}
+        {day && live && <StillToDo today={day} onOpenMeal={setMeal} onOpenActivity={setActivity} />}
+        {day && !live && <DayLog day={day} onOpenMeal={setMeal} onOpenActivity={setActivity} />}
+        {day && <WaterCard date={date} logs={day.hydration.logs} />}
+        {day && <Fuel today={day} live={live} />}
       </div>
+
+      <DayCalendar open={calendar} selected={date} onClose={() => setCalendar(false)} onPick={(d) => {
+        setCalendar(false);
+        go(d);
+      }} />
 
       <DetailSheets
         meal={meal}
@@ -66,10 +157,12 @@ export default function Today() {
 
 function TodayDial({
   today,
+  live,
   onOpenMeal,
   onOpenActivity,
 }: {
   today: TodaySummary;
+  live: boolean;
   onOpenMeal: (m: MealPlan) => void;
   onOpenActivity: (a: Activity) => void;
 }) {
@@ -77,6 +170,9 @@ function TodayDial({
   const { open } = useLog();
   const { mutate: logWater } = useLogWater();
   const qc = useQueryClient();
+  const { isPendingDelete } = useUndoDelete();
+  const water = today.hydration.logs.filter((w) => !isPendingDelete(w.id));
+  const removedMl = today.hydration.logs.reduce((s, w) => s + (isPendingDelete(w.id) ? w.amount_ml : 0), 0);
   // Taps land instantly; the server catches up behind them.
   const [extra, setExtra] = useState(0);
   const settled = useRef(today.hydration.total_ml);
@@ -92,27 +188,28 @@ function TodayDial({
       <DayDial
         meals={today.meals}
         activities={today.activities}
-        water={today.hydration.logs}
-        waterMl={today.hydration.total_ml + extra}
+        water={water}
+        waterMl={today.hydration.total_ml + extra - removedMl}
+        live={live}
         targetMl={target}
         onAddWater={() => {
-          setExtra((e) => e + 250);
+          setExtra((e) => e + 300);
           logWater(
-            { amount_ml: 250, date: todayStr() },
-            { onError: () => setExtra((e) => e - 250), onSettled: () => qc.invalidateQueries({ queryKey: ['today'] }) },
+            { amount_ml: 300, date: todayStr() },
+            { onError: () => setExtra((e) => e - 300), onSettled: () => qc.invalidateQueries({ queryKey: ['today'] }) },
           );
         }}
-        onMoreWater={() => open('water')}
+        onMoreWater={() => open('water', today.date)}
         onOpenMeal={onOpenMeal}
         onOpenActivity={onOpenActivity}
       />
       <ul className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-ink-faint" aria-label="Dial key">
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-sun" />now</li>
+        {live && <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-sun" />now</li>}
         <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-fuel" />eaten</li>
         <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-fuel" />planned</li>
         <li className="flex items-center gap-1.5"><span className="h-1.5 w-4 rounded-full bg-effort" />session</li>
         <li className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-water" />water</li>
-        <li className="flex items-center gap-1.5"><span className="h-1.5 w-4 rounded-full bg-rest/25" />night, 21:00–06:00</li>
+        <li className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded-full bg-rest/50" />night, 23:00–07:00</li>
       </ul>
     </>
   );
@@ -221,9 +318,98 @@ function StillToDo({
   );
 }
 
-function Row({ icon, hue, title, detail }: { icon: Parameters<typeof Icon>[0]['name']; hue: 'fuel' | 'effort'; title: string; detail: string }) {
+// An earlier day: everything that was on it, eaten or not, to put right.
+function DayLog({
+  day,
+  onOpenMeal,
+  onOpenActivity,
+}: {
+  day: TodaySummary;
+  onOpenMeal: (m: MealPlan) => void;
+  onOpenActivity: (a: Activity) => void;
+}) {
+  const { isPendingDelete } = useUndoDelete();
+  const { open } = useLog();
+  const meals = day.meals
+    .filter((m) => !isPendingDelete(m.id))
+    .sort((a, b) => MEAL_ORDER.indexOf(a.meal_type) - MEAL_ORDER.indexOf(b.meal_type));
+  const sessions = day.activities.filter((a) => !isPendingDelete(a.id));
+
   return (
-    <div className="pebble flex items-center gap-4 px-4 py-3.5">
+    <section>
+      <div className="mb-2 flex items-baseline justify-between px-1">
+        <p className="eyebrow">On the day</p>
+        <p className="text-[11px] text-ink-faint">tap to change</p>
+      </div>
+      <div className="space-y-2">
+        {sessions.map((a) => (
+          <SwipeRow key={a.id} onTap={() => onOpenActivity(a)}>
+            <Row
+              icon={activityIcon(a.type)}
+              hue="effort"
+              title={titleCase(a.type)}
+              detail={[a.is_planned ? 'planned, not synced' : null, a.duration_mins ? `${a.duration_mins} min` : null].filter(Boolean).join(' · ')}
+              by={a.is_planned ? 'claude' : null}
+            />
+          </SwipeRow>
+        ))}
+        {meals.map((m) => (
+          <SwipeRow
+            key={m.id}
+            onTap={() => onOpenMeal(m)}
+            completeLabel="Eaten"
+            onComplete={
+              m.completion === null
+                ? () => {
+                    tick(18);
+                    onOpenMeal(m);
+                  }
+                : undefined
+            }
+          >
+            <Row
+              icon="meal"
+              hue="fuel"
+              title={m.meal_name}
+              detail={[
+                m.completion ? `eaten ${clock(m.completion.eaten_at)}` : 'not ticked off',
+                m.kcal != null ? `${m.kcal} kcal` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              by={m.created_by === 'claude' ? 'claude' : null}
+              dim={m.completion === null}
+            />
+          </SwipeRow>
+        ))}
+        <button
+          className="press flex w-full items-center justify-center gap-2 rounded-pebble border border-dashed border-ink/15 py-3 text-sm font-semibold text-ink-soft"
+          onClick={() => open('meal', day.date)}
+        >
+          <Icon name="plus" className="h-4 w-4" /> Something you ate
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Row({
+  icon,
+  hue,
+  title,
+  detail,
+  by = 'claude',
+  dim = false,
+}: {
+  icon: Parameters<typeof Icon>[0]['name'];
+  hue: 'fuel' | 'effort';
+  title: string;
+  detail: string;
+  by?: 'claude' | null;
+  dim?: boolean;
+}) {
+  return (
+    <div className={`pebble flex items-center gap-4 px-4 py-3.5 ${dim ? 'opacity-70' : ''}`}>
       <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${hue === 'fuel' ? 'bg-fuel/15 text-fuel' : 'bg-effort/15 text-effort'}`}>
         <Icon name={icon} className="h-[22px] w-[22px]" />
       </span>
@@ -231,12 +417,12 @@ function Row({ icon, hue, title, detail }: { icon: Parameters<typeof Icon>[0]['n
         <span className="block truncate font-semibold">{title}</span>
         {detail && <span className="num block truncate text-xs text-ink-faint">{detail}</span>}
       </span>
-      <Provenance kind="claude" glyphOnly detail="Planned by Claude" />
+      {by === 'claude' && <Provenance kind="claude" glyphOnly detail="Planned by Claude" />}
     </div>
   );
 }
 
-function Fuel({ today }: { today: TodaySummary }) {
+function Fuel({ today, live }: { today: TodaySummary; live: boolean }) {
   const training = isTrainingDay(today.activities);
   const t = useFuelTargets(training);
   const eaten = today.meals.filter((m) => m.completion !== null);
@@ -253,7 +439,7 @@ function Fuel({ today }: { today: TodaySummary }) {
   return (
     <section className="pebble p-5">
       <div className="flex items-baseline justify-between">
-        <p className="eyebrow">Fuel so far</p>
+        <p className="eyebrow">{live ? 'Fuel so far' : 'Fuel'}</p>
         <span className="text-xs text-ink-faint">{training ? 'Training day' : 'Rest day'}</span>
       </div>
       <p className="mt-2 font-display text-4xl font-semibold num">

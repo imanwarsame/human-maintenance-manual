@@ -118,6 +118,12 @@ export async function markMealEaten(meal_plan_id: string, eaten_at: string): Pro
   return data;
 }
 
+/** Takes the "eaten" mark off a meal, leaving the meal itself in place. */
+export async function unmarkMealEaten(meal_plan_id: string): Promise<void> {
+  const { error } = await supabase.from('meal_completions').delete().eq('meal_plan_id', meal_plan_id);
+  if (error) throw error;
+}
+
 export async function deleteMealPlan(id: string): Promise<void> {
   const { error } = await supabase.from('meal_plans').delete().eq('id', id);
   if (error) throw error;

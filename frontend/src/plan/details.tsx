@@ -5,7 +5,7 @@ import Provenance, { sourceLabel, sourceToKind } from '../ui/Provenance.tsx';
 import { PrimaryButton, Stepper } from '../ui/controls.tsx';
 import { Icon, activityIcon } from '../ui/icons.tsx';
 import { useUndoDelete } from '../ui/UndoToast.tsx';
-import { useMarkMealEaten } from '../hooks/useToday.ts';
+import { useMarkMealEaten, useUnmarkMealEaten, useUpdateMeal } from '../hooks/useToday.ts';
 import { useDeleteMeal } from '../hooks/useMealsForDate.ts';
 import { useDismissPlannedActivity } from '../hooks/useActivities.ts';
 import { useUpdateExerciseWeights } from '../hooks/useExerciseWeights.ts';
@@ -80,6 +80,8 @@ function MealDetail({ meal, onDone }: { meal: MealPlan; onDone: () => void }) {
   const initial = eaten ? hhmm(meal.completion!.eaten_at) : meal.date === today ? hhmm(new Date().toISOString()) : SLOT[meal.meal_type] ?? '12:00';
   const [mins, setMins] = useState(hhmmToMins(initial));
   const [pickTime, setPickTime] = useState(eaten);
+  const [editing, setEditing] = useState(false);
+  const { mutate: unmark, isPending: unmarking } = useUnmarkMealEaten();
 
   function save(at?: string) {
     tick(16);
@@ -100,12 +102,21 @@ function MealDetail({ meal, onDone }: { meal: MealPlan; onDone: () => void }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-2">
-        <Macro label="kcal" value={meal.kcal} unit="" />
-        <Macro label="protein" value={meal.protein_g} unit="g" />
-        <Macro label="carbs" value={meal.carbs_g} unit="g" />
-        <Macro label="fat" value={meal.fat_g} unit="g" />
-      </div>
+      {editing ? (
+        <EditMeal meal={meal} onDone={() => setEditing(false)} />
+      ) : (
+        <div>
+          <div className="grid grid-cols-4 gap-2">
+            <Macro label="kcal" value={meal.kcal} unit="" />
+            <Macro label="protein" value={meal.protein_g} unit="g" />
+            <Macro label="carbs" value={meal.carbs_g} unit="g" />
+            <Macro label="fat" value={meal.fat_g} unit="g" />
+          </div>
+          <button className="mt-2 text-sm font-semibold text-sun" onClick={() => setEditing(true)}>
+            {eaten ? 'Ate a different amount? Edit' : 'Edit name or amounts'}
+          </button>
+        </div>
+      )}
 
       {meal.prep_notes && (
         <div className="rounded-2xl bg-fuel/10 p-4 text-sm text-ink-soft">
@@ -122,6 +133,18 @@ function MealDetail({ meal, onDone }: { meal: MealPlan; onDone: () => void }) {
             <p className="text-sm text-ink-soft">
               Eaten at <span className="num font-semibold text-ink">{clock(meal.completion!.eaten_at)}</span>. Adjust the time if that's not right.
             </p>
+          )}
+          {eaten && (
+            <button
+              className="text-sm font-semibold text-ink-soft disabled:opacity-40"
+              disabled={unmarking}
+              onClick={() => {
+                tick(10);
+                unmark(meal.id, { onSuccess: onDone });
+              }}
+            >
+              Didn't eat it after all
+            </button>
           )}
           {pickTime ? (
             <div className="space-y-3 rounded-2xl bg-mist p-4">
@@ -155,6 +178,94 @@ function MealDetail({ meal, onDone }: { meal: MealPlan; onDone: () => void }) {
       >
         Remove this meal
       </button>
+    </div>
+  );
+}
+
+// Change what a meal was: its name and amounts, e.g. a bigger portion than
+// planned. Only what was changed is sent, so an unknown amount stays unknown
+// rather than turning into a zero.
+function EditMeal({ meal, onDone }: { meal: MealPlan; onDone: () => void }) {
+  const { mutate, isPending } = useUpdateMeal();
+  const [name, setName] = useState(meal.meal_name);
+  const [kcal, setKcal] = useState(meal.kcal ?? 0);
+  const [protein, setProtein] = useState(meal.protein_g ?? 0);
+  const [carbs, setCarbs] = useState(meal.carbs_g ?? 0);
+  const [fat, setFat] = useState(meal.fat_g ?? 0);
+  // Scale everything at once, for "I had about half" or "a double portion".
+  function scale(f: number) {
+    tick(8);
+    setKcal((v) => Math.round(v * f));
+    setProtein((v) => Math.round(v * f));
+    setCarbs((v) => Math.round(v * f));
+    setFat((v) => Math.round(v * f));
+  }
+  return (
+    <div className="space-y-4 rounded-2xl bg-mist p-4 animate-appear">
+      <label className="block">
+        <span className="eyebrow">Name</span>
+        <input className="field mt-1 bg-cloud" value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="flex gap-2">
+        {[
+          { f: 0.5, l: '½' },
+          { f: 0.75, l: '¾' },
+          { f: 1.25, l: '1¼' },
+          { f: 1.5, l: '1½' },
+          { f: 2, l: '2×' },
+        ].map((p) => (
+          <button key={p.l} className="press flex-1 rounded-full bg-cloud py-2 text-sm font-semibold text-ink-soft" onClick={() => scale(p.f)}>
+            {p.l}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {[
+          { l: 'kcal', v: kcal, set: setKcal },
+          { l: 'protein g', v: protein, set: setProtein },
+          { l: 'carbs g', v: carbs, set: setCarbs },
+          { l: 'fat g', v: fat, set: setFat },
+        ].map((f) => (
+          <label key={f.l} className="rounded-2xl bg-cloud px-3 py-2">
+            <span className="block text-[11px] text-ink-faint">{f.l}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              className="num w-full bg-transparent font-display text-2xl font-semibold outline-none"
+              value={f.v}
+              onChange={(e) => f.set(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <button className="press flex-1 rounded-full py-3 text-sm font-semibold text-ink-soft" onClick={onDone}>
+          Cancel
+        </button>
+        <div className="flex-[2]">
+          <PrimaryButton
+            disabled={isPending || !name.trim()}
+            onClick={() => {
+              tick(14);
+              const changed = (now: number, was: number | null) => now !== (was ?? 0);
+              mutate(
+                {
+                  id: meal.id,
+                  ...(name.trim() !== meal.meal_name && { meal_name: name.trim() }),
+                  ...(changed(kcal, meal.kcal) && { kcal }),
+                  ...(changed(protein, meal.protein_g) && { protein_g: protein }),
+                  ...(changed(carbs, meal.carbs_g) && { carbs_g: carbs }),
+                  ...(changed(fat, meal.fat_g) && { fat_g: fat }),
+                },
+                { onSuccess: onDone },
+              );
+            }}
+          >
+            Save
+          </PrimaryButton>
+        </div>
+      </div>
     </div>
   );
 }

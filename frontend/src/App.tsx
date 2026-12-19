@@ -89,6 +89,7 @@ function AuthenticatedApp() {
         <Route path="/oauth/consent" element={<OAuthConsent />} />
         <Route element={<Shell />}>
           <Route index element={<Today />} />
+          <Route path="/day/:date" element={<Today />} />
           <Route path="/plan" element={<Plan />} />
           <Route path="/plan/:date" element={<Plan />} />
           <Route path="/trends" element={<Trends />} />

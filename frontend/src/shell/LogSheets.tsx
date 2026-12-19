@@ -7,7 +7,7 @@ import { useAddMeal } from '../hooks/useMealsForDate.ts';
 import { usePlanContext } from '../hooks/usePlanContext.ts';
 import { useDeleteBodyWeight, useLogBodyWeight, useProgress } from '../hooks/useProgress.ts';
 import { useUndoDelete } from '../ui/UndoToast.tsx';
-import { addDays, todayStr, dayLabel } from '../lib/dates.ts';
+import { addDays, atTime, todayStr, dayLabel } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
 import type { CommonMeal, MealType } from '../types/index.ts';
 
@@ -52,21 +52,32 @@ export function LogProvider({ children }: { children: React.ReactNode }) {
 
 const GLASSES = [
   { ml: 150, label: 'Sip' },
-  { ml: 250, label: 'Glass' },
+  { ml: 300, label: 'Glass' },
   { ml: 330, label: 'Can' },
   { ml: 500, label: 'Bottle' },
 ];
 
 function WaterLog({ date, onDone }: { date: string; onDone: () => void }) {
   const { mutate, isPending } = useLogWater();
-  const [ml, setMl] = useState(250);
+  const [ml, setMl] = useState(300);
+  // An earlier day has no "now", so ask roughly when rather than invent it.
+  const past = date < todayStr();
+  const [mins, setMins] = useState(12 * 60);
+  const at = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
   function log(amount: number) {
     tick(14);
-    mutate({ amount_ml: amount, date }, { onSuccess: onDone });
+    mutate(past ? { amount_ml: amount, date, logged_at: atTime(date, at) } : { amount_ml: amount, date }, { onSuccess: onDone });
   }
   return (
     <div className="space-y-6">
-      <p className="text-sm text-ink-soft">{dayLabel(date)}. Tap a vessel to log it straight away.</p>
+      {past ? (
+        <div className="space-y-3 rounded-2xl bg-mist p-4">
+          <p className="text-sm text-ink-soft">{dayLabel(date)}. Roughly when?</p>
+          <Stepper value={mins} onChange={setMins} step={15} min={0} max={1425} format={() => at} label="time" />
+        </div>
+      ) : (
+        <p className="text-sm text-ink-soft">{dayLabel(date)}. Tap a vessel to log it straight away.</p>
+      )}
       <div className="grid grid-cols-4 gap-2">
         {GLASSES.map((g, i) => (
           <button

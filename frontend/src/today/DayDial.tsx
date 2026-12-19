@@ -63,17 +63,15 @@ function useNow(): number {
 /** Scale and spin SVG pieces about their own middle. */
 const CENTRE: React.CSSProperties = { transformBox: 'fill-box', transformOrigin: 'center' };
 
-const isNight = (min: number) => min < 6 * 60 || min >= 21 * 60;
+const isNight = (min: number) => min < 7 * 60 || min >= 23 * 60;
 
 // Stars scattered through the night stretch of the dial, inside the ring.
 const STARS = [
-  { m: 21.6 * 60, r: 92, s: 1.6 },
-  { m: 22.7 * 60, r: 86, s: 1.1 },
-  { m: 23.8 * 60, r: 95, s: 1.3 },
-  { m: 0.9 * 60, r: 88, s: 1.7 },
-  { m: 2.1 * 60, r: 94, s: 1.1 },
-  { m: 3.3 * 60, r: 87, s: 1.4 },
-  { m: 4.6 * 60, r: 93, s: 1.2 },
+  { m: 23.6 * 60, r: 92, s: 1.2 },
+  { m: 1.1 * 60, r: 87, s: 0.9 },
+  { m: 2.6 * 60, r: 94, s: 1.1 },
+  { m: 4.1 * 60, r: 88, s: 0.9 },
+  { m: 5.6 * 60, r: 93, s: 1.1 },
 ];
 
 interface Props {
@@ -86,6 +84,12 @@ interface Props {
   onMoreWater: () => void;
   onOpenMeal: (m: MealPlan) => void;
   onOpenActivity: (a: Activity) => void;
+  /**
+   * False for an earlier day: no sun or moon, the whole ring is lived, and a
+   * tap on the glass opens the water sheet (which asks when) instead of
+   * adding a glass now.
+   */
+  live?: boolean;
 }
 
 function startOf(a: Activity): string | null {
@@ -107,6 +111,7 @@ export default function DayDial({
   onMoreWater,
   onOpenMeal,
   onOpenActivity,
+  live = true,
 }: Props) {
   const clip = useId();
   const now = useNow();
@@ -115,11 +120,11 @@ export default function DayDial({
   const held = useRef(false);
 
   // --- Intro: the sun travels from midnight to now -------------------------
-  const replay = useRef(!replayed && !reducedMotion());
+  const replay = useRef(live && !replayed && !reducedMotion());
   const mountedAt = useRef(performance.now());
   useEffect(() => {
-    replayed = true;
-  }, []);
+    if (live) replayed = true;
+  }, [live]);
   const sunMin = useTween(now, {
     from: replay.current ? 0 : now,
     duration: REPLAY_MS,
@@ -134,7 +139,11 @@ export default function DayDial({
     const known = delays.current.get(id);
     if (known !== undefined) return known;
     const intro = performance.now() - mountedAt.current < 400;
-    const d = !intro ? 0 : replay.current ? REPLAY_DELAY + easeInvert(Math.min(1, min / Math.max(1, now))) * REPLAY_MS : 120 + index * 35;
+    const d = !intro
+      ? 0
+      : replay.current
+        ? REPLAY_DELAY + easeInvert(Math.min(1, min / Math.max(1, now))) * REPLAY_MS
+        : 120 + index * 35;
     delays.current.set(id, Math.round(d));
     return Math.round(d);
   }
@@ -172,6 +181,7 @@ export default function DayDial({
     return () => clearTimeout(t);
   }, [celebrate]);
 
+  const lived = live ? sunMin : 1439;
   const sun = pt(sunMin, R);
   const night = isNight(sunMin);
 
@@ -208,6 +218,11 @@ export default function DayDial({
   function pressEnd() {
     if (hold.current) clearTimeout(hold.current);
     if (held.current) return;
+    if (!live) {
+      tick(14);
+      onMoreWater();
+      return;
+    }
     tick(14);
     setRipples((r) => [...r, Date.now()]);
     onAddWater();
@@ -215,17 +230,17 @@ export default function DayDial({
 
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[22rem] select-none">
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-full w-full overflow-visible" role="group" aria-label="Your day so far">
+      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-full w-full overflow-visible" role="group" aria-label={live ? 'Your day so far' : 'That day'}>
         <defs>
           <clipPath id={clip}>
             <circle cx={C} cy={C} r={R_GLASS} />
           </clipPath>
         </defs>
 
-        {/* Night: a fixed 21:00 to 06:00 marker with a few stars in it. It is
+        {/* Night: a fixed 23:00 to 07:00 marker with a few stars in it. It is
             not your sleep: synced wellness gives sleep length, not bed and
             wake times, so there is nothing honest to place on the clock. */}
-        <path d={arc(21 * 60, 6 * 60, R)} className="stroke-rest/10 animate-appear" strokeWidth={12} fill="none" strokeLinecap="round" />
+        <path d={arc(23 * 60, 7 * 60, R + 6)} className="stroke-rest/30 animate-appear" strokeWidth={2} fill="none" strokeLinecap="round" />
         {STARS.map((st, i) => {
           const p = pt(st.m, st.r);
           return (
@@ -234,14 +249,14 @@ export default function DayDial({
               cx={p.x}
               cy={p.y}
               r={st.s}
-              className="fill-rest animate-twinkle"
+              className="fill-rest/60 animate-twinkle"
               style={{ transformBox: 'fill-box', transformOrigin: 'center', animationDelay: `${(i * 530) % 3600}ms` }}
             />
           );
         })}
         {/* The whole day, then the part already lived */}
         <circle cx={C} cy={C} r={R} className="stroke-ink/[.08]" strokeWidth={2} fill="none" />
-        <path d={arc(0, Math.max(1, sunMin), R)} className="stroke-ink/30" strokeWidth={3} fill="none" strokeLinecap="round" />
+        <path d={arc(0, Math.max(1, lived), R)} className="stroke-ink/30" strokeWidth={3} fill="none" strokeLinecap="round" />
 
         {/* Hour marks: they light up round the clock as the dial arrives */}
         {Array.from({ length: 24 }, (_, h) => {
@@ -348,8 +363,8 @@ export default function DayDial({
           );
         })}
 
-        {/* Now: the sun by day, the moon by night */}
-        <g style={{ transform: `translate(${sun.x}px, ${sun.y}px)` }}>
+        {/* Now: the sun by day, the moon by night (only on today) */}
+        {live && <g style={{ transform: `translate(${sun.x}px, ${sun.y}px)` }}>
           {night ? (
             <g key="moon" className="animate-pop" style={CENTRE}>
               <circle r={14} className="fill-rest/15 animate-breathe" style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
@@ -379,7 +394,7 @@ export default function DayDial({
               <circle r={8} className="fill-sun stroke-cloud" strokeWidth={2.5} />
             </g>
           )}
-        </g>
+        </g>}
 
         {/* Reaching the target: a ring of light leaves the glass */}
         {celebrating && (
@@ -450,12 +465,13 @@ export default function DayDial({
 
       {/* Tap target and readout over the glass */}
       <button
+        data-no-day-swipe
         className="absolute left-1/2 top-1/2 grid h-[46%] w-[46%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-sun active:scale-[.97] transition-transform"
         onPointerDown={pressStart}
         onPointerUp={pressEnd}
         onPointerLeave={() => hold.current && clearTimeout(hold.current)}
         onContextMenu={(e) => e.preventDefault()}
-        aria-label={`Water ${(waterMl / 1000).toFixed(1)} of ${(targetMl / 1000).toFixed(1)} litres. Tap to add 250 millilitres, hold for more.`}
+        aria-label={`Water ${(waterMl / 1000).toFixed(1)} of ${(targetMl / 1000).toFixed(1)} litres. ${live ? 'Tap to add 300 millilitres, hold for more.' : 'Tap to add water to this day.'}`}
       >
         {ripples.map((id) => (
           <span
@@ -472,7 +488,7 @@ export default function DayDial({
           <span key={celebrating ? 'done' : 'of'} className="mt-1 text-xs text-ink-soft animate-appear">
             {celebrating ? `that's your ${(targetMl / 1000).toFixed(1)} L` : `of ${(targetMl / 1000).toFixed(1)} L water`}
           </span>
-          <span className="mt-2 rounded-full bg-water/15 px-2 py-0.5 text-[11px] font-semibold text-water">tap +250</span>
+          <span className="mt-2 rounded-full bg-water/15 px-2 py-0.5 text-[11px] font-semibold text-water">{live ? 'tap +300' : 'tap to add'}</span>
         </span>
       </button>
     </div>

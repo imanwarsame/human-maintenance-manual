@@ -25,10 +25,21 @@ export function getHydrationRange(from: string, to: string): HydrationLog[] {
   return dataset.hydrationLogs.filter((l) => inRange(l.date, from, to));
 }
 
-export function logWater(amount_ml: number, date: string): HydrationLog {
-  const log: HydrationLog = { id: nextId('hyd'), date, amount_ml, logged_at: new Date().toISOString() };
+export function logWater(amount_ml: number, date: string, logged_at?: string): HydrationLog {
+  const log: HydrationLog = { id: nextId('hyd'), date, amount_ml, logged_at: logged_at ?? new Date().toISOString() };
   dataset.hydrationLogs.push(log);
   return log;
+}
+
+export function updateWater(id: string, updates: { amount_ml?: number; logged_at?: string }): HydrationLog | null {
+  const log = dataset.hydrationLogs.find((l) => l.id === id);
+  if (!log) return null;
+  Object.assign(log, updates);
+  return log;
+}
+
+export function deleteWater(id: string): void {
+  dataset.hydrationLogs = dataset.hydrationLogs.filter((l) => l.id !== id);
 }
 
 export function getActivities(): Activity[] {
@@ -65,6 +76,18 @@ export function markMealEaten(mealId: string, eaten_at?: string): MealPlan | nul
   return meal;
 }
 
+export function unmarkMealEaten(mealId: string): void {
+  const meal = dataset.mealPlans.find((m) => m.id === mealId);
+  if (meal) meal.completion = null;
+}
+
+export function updateMeal(id: string, updates: Partial<MealPlan>): MealPlan | null {
+  const meal = dataset.mealPlans.find((m) => m.id === id);
+  if (!meal) return null;
+  Object.assign(meal, updates);
+  return meal;
+}
+
 export function addMeal(body: AddMealInput): MealPlan {
   const meal: MealPlan = {
     id: nextId('meal'),
@@ -90,8 +113,8 @@ export function deleteMeal(id: string): { deleted: string } {
   return { deleted: id };
 }
 
-export function getToday() {
-  const dateStr = toDateStr(new Date());
+export function getToday(date?: string) {
+  const dateStr = date ?? toDateStr(new Date());
   return {
     date: dateStr,
     hydration: getHydrationSummary(dateStr),

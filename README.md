@@ -457,12 +457,12 @@ To automate this, create a Routine (a scheduled trigger that fires the prompt ab
 
 ## 10. MCP tools reference
 
-The backend exposes 41 tools to Claude across 13 modules (`backend/src/mcp/tools/`).
+The backend exposes 44 tools to Claude across 13 modules (`backend/src/mcp/tools/`).
 
 ### Summary
 | Tool | Description |
 |------|-------------|
-| `get_today` | Today's hydration total, planned meals + completion status, activities, coaching note |
+| `get_today` | A day's hydration logs, planned meals + completion status, activities, coaching note (today unless `date` is given) |
 | `get_week` | Last 7 days: hydration, meals, activities, coaching notes |
 | `get_month` | Last 30 days rolled up by week |
 | `get_period_data` | Meal macros, body composition, and activity data across any custom date range |
@@ -470,7 +470,9 @@ The backend exposes 41 tools to Claude across 13 modules (`backend/src/mcp/tools
 ### Hydration
 | Tool | Description |
 |------|-------------|
-| `log_water` | Log a hydration entry (ml) |
+| `log_water` | Log a hydration entry (ml), optionally at a given time |
+| `update_water_log` | Correct a water log's amount or time |
+| `delete_water_log` | Delete a water log |
 | `get_hydration` | Get hydration logs for a date |
 
 ### Activity
@@ -490,8 +492,9 @@ The backend exposes 41 tools to Claude across 13 modules (`backend/src/mcp/tools
 | Tool | Description |
 |------|-------------|
 | `write_meal_plan` | Write one or more planned meals (additive) |
-| `update_meal_plan` | Update an existing planned meal |
+| `update_meal_plan` | Update an existing planned meal (name, type, amounts), on any day |
 | `mark_meal_eaten` | Mark a planned meal as eaten |
+| `unmark_meal_eaten` | Take the eaten mark off a meal |
 | `delete_meal` | Delete a meal plan entry |
 | `replace_day_meals` | Replace all meals for a given day |
 

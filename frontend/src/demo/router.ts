@@ -1,4 +1,4 @@
-import type { Exercise } from '../types/index.ts';
+import type { Exercise, MealPlan } from '../types/index.ts';
 import type { AddMealInput } from '../hooks/useMealsForDate.ts';
 import * as store from './store.ts';
 
@@ -22,7 +22,7 @@ export async function handleDemoRequest<T>(path: string, method: string, body: u
   const qp = url.searchParams;
   const m = method.toUpperCase();
 
-  if (m === 'GET' && pathname === '/api/today') return store.getToday() as T;
+  if (m === 'GET' && pathname === '/api/today') return store.getToday(qp.get('date') ?? undefined) as T;
   if (m === 'GET' && pathname === '/api/coaching-note/today') return store.getCoachingNote('today') as T;
   if (m === 'GET' && pathname === '/api/coaching-note/weekly') return store.getCoachingNote('weekly') as T;
   if (m === 'GET' && pathname === '/api/week') return store.getWeek() as T;
@@ -52,8 +52,14 @@ export async function handleDemoRequest<T>(path: string, method: string, body: u
     return store.getHydrationRange(from ?? '', to ?? '') as T;
   }
   if (m === 'POST' && pathname === '/api/hydration') {
-    const b = body as { amount_ml: number; date: string };
-    return store.logWater(b.amount_ml, b.date) as T;
+    const b = body as { amount_ml: number; date: string; logged_at?: string };
+    return store.logWater(b.amount_ml, b.date, b.logged_at) as T;
+  }
+  const waterId = matchId(pathname, '/api/hydration');
+  if (waterId && m === 'PATCH') return store.updateWater(waterId, body as { amount_ml?: number; logged_at?: string }) as T;
+  if (waterId && m === 'DELETE') {
+    store.deleteWater(waterId);
+    return undefined as T;
   }
 
   if (m === 'GET' && pathname === '/api/activities') {
@@ -82,12 +88,17 @@ export async function handleDemoRequest<T>(path: string, method: string, body: u
   }
   if (m === 'POST' && pathname === '/api/meals') return store.addMeal(body as AddMealInput) as T;
   const mealCompleteId = pathname.match(/^\/api\/meals\/([^/]+)\/complete$/)?.[1];
+  if (mealCompleteId && m === 'DELETE') {
+    store.unmarkMealEaten(mealCompleteId);
+    return undefined as T;
+  }
   if (mealCompleteId && m === 'POST') {
     const b = (body ?? {}) as { eaten_at?: string };
     return store.markMealEaten(mealCompleteId, b.eaten_at) as T;
   }
   const mealId = matchId(pathname, '/api/meals');
   if (mealId && m === 'DELETE') return store.deleteMeal(mealId) as T;
+  if (mealId && m === 'PATCH') return store.updateMeal(mealId, body as Partial<MealPlan>) as T;
 
   const weighInDate = pathname.match(/^\/api\/body-weight\/(\d{4}-\d{2}-\d{2})$/)?.[1];
   if (weighInDate && m === 'DELETE') {

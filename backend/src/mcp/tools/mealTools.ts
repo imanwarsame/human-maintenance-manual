@@ -6,6 +6,7 @@ import {
   markMealEaten,
   deleteMealPlan,
   deleteMealsForDate,
+  unmarkMealEaten,
 } from '../../db/queries/meals.js';
 
 const MealInputSchema = z.object({
@@ -34,7 +35,7 @@ export function registerMealTools(server: McpServer): void {
 
   server.tool(
     'update_meal_plan',
-    'Update an existing planned meal, e.g. to swap a meal based on what is available.',
+    'Update an existing planned meal on any day, e.g. to swap a meal, or correct the amounts after a bigger or smaller portion.',
     {
       meal_plan_id: z.string().describe('UUID of the meal plan entry to update'),
       updates: MealInputSchema.partial().describe('Fields to update'),
@@ -55,6 +56,16 @@ export function registerMealTools(server: McpServer): void {
     async ({ meal_plan_id, eaten_at }) => {
       const completion = await markMealEaten(meal_plan_id, eaten_at ?? new Date().toISOString());
       return { content: [{ type: 'text', text: JSON.stringify(completion) }] };
+    }
+  );
+
+  server.tool(
+    'unmark_meal_eaten',
+    'Take the eaten mark off a meal that was marked eaten by mistake. The meal stays in the plan.',
+    { meal_plan_id: z.string().uuid().describe('UUID of the meal plan entry') },
+    async ({ meal_plan_id }) => {
+      await unmarkMealEaten(meal_plan_id);
+      return { content: [{ type: 'text', text: JSON.stringify({ unmarked: meal_plan_id }) }] };
     }
   );
 
