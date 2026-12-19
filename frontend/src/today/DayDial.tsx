@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { Activity, HydrationLog, MealPlan } from '../types/index.ts';
 import { minutesOfDay, clock } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
+import { buzz, easeInOutCubic, reducedMotion, useTween } from '../lib/motion.tsx';
 
 // The Day Dial. One turn is one day, laid out like the sun's path: midnight at
 // the bottom, 06:00 on the left, noon at the top, 18:00 on the right. The sun
@@ -12,6 +13,12 @@ import { tick } from '../lib/haptics.ts';
 //   - each glass of water as a drop just inside it
 // The centre is a glass that fills toward the day's water target. Tap it to
 // add a glass; hold it for other amounts.
+//
+// Motion: the first time it appears in a session the sun replays the day so
+// far, from midnight to now, and each thing on the ring pops in as the sun
+// passes it (the moon takes over through the night). Any water that arrives
+// falls into the glass as a drop and splashes; reaching the day's target
+// sends a ring of light out from the glass.
 
 const SIZE = 320;
 const C = SIZE / 2;
@@ -39,6 +46,11 @@ function arc(fromMin: number, toMin: number, r: number): string {
   return `M${a.x.toFixed(2)},${a.y.toFixed(2)} A${r},${r} 0 ${large} 1 ${b.x.toFixed(2)},${b.y.toFixed(2)}`;
 }
 
+// Played once per app session; after that the dial just settles in.
+let replayed = false;
+const REPLAY_MS = 1700;
+const REPLAY_DELAY = 250;
+
 function useNow(): number {
   const [now, setNow] = useState(() => minutesOfDay(new Date().toISOString()));
   useEffect(() => {
@@ -47,6 +59,22 @@ function useNow(): number {
   }, []);
   return now;
 }
+
+/** Scale and spin SVG pieces about their own middle. */
+const CENTRE: React.CSSProperties = { transformBox: 'fill-box', transformOrigin: 'center' };
+
+const isNight = (min: number) => min < 6 * 60 || min >= 21 * 60;
+
+// Stars scattered through the night stretch of the dial, inside the ring.
+const STARS = [
+  { m: 21.6 * 60, r: 92, s: 1.6 },
+  { m: 22.7 * 60, r: 86, s: 1.1 },
+  { m: 23.8 * 60, r: 95, s: 1.3 },
+  { m: 0.9 * 60, r: 88, s: 1.7 },
+  { m: 2.1 * 60, r: 94, s: 1.1 },
+  { m: 3.3 * 60, r: 87, s: 1.4 },
+  { m: 4.6 * 60, r: 93, s: 1.2 },
+];
 
 interface Props {
   meals: MealPlan[];
@@ -62,6 +90,11 @@ interface Props {
 
 function startOf(a: Activity): string | null {
   return a.raw_json?.start_date_local ?? null;
+}
+
+interface Splash {
+  id: number;
+  fall: number;
 }
 
 export default function DayDial({
@@ -81,9 +114,66 @@ export default function DayDial({
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
 
+  // --- Intro: the sun travels from midnight to now -------------------------
+  const replay = useRef(!replayed && !reducedMotion());
+  const mountedAt = useRef(performance.now());
+  useEffect(() => {
+    replayed = true;
+  }, []);
+  const sunMin = useTween(now, {
+    from: replay.current ? 0 : now,
+    duration: REPLAY_MS,
+    delay: REPLAY_DELAY,
+    ease: easeInOutCubic,
+  });
+
+  // Each thing on the ring gets its entrance delay the first time it is seen:
+  // during the replay, when the sun reaches it; afterwards, straight away.
+  const delays = useRef(new Map<string, number>());
+  function enterDelay(id: string, min: number, index: number): number {
+    const known = delays.current.get(id);
+    if (known !== undefined) return known;
+    const intro = performance.now() - mountedAt.current < 400;
+    const d = !intro ? 0 : replay.current ? REPLAY_DELAY + easeInvert(Math.min(1, min / Math.max(1, now))) * REPLAY_MS : 120 + index * 35;
+    delays.current.set(id, Math.round(d));
+    return Math.round(d);
+  }
+
+  // --- Water: level and number glide; arrivals fall in as drops -------------
   const fill = Math.min(1, waterMl / Math.max(1, targetMl));
-  const level = C + R_GLASS - fill * R_GLASS * 2;
-  const sun = pt(now, R);
+  const shownFill = useTween(fill, { from: 0, duration: 1300, delay: 300 });
+  const shownMl = useTween(waterMl, { from: 0, duration: 1100, delay: 300 });
+  const level = C + R_GLASS - shownFill * R_GLASS * 2;
+  const surface = C + R_GLASS - fill * R_GLASS * 2;
+
+  const [splashes, setSplashes] = useState<Splash[]>([]);
+  const [slosh, setSlosh] = useState(0);
+  const [celebrate, setCelebrate] = useState(0);
+  const lastMl = useRef(waterMl);
+  useEffect(() => {
+    const before = lastMl.current;
+    lastMl.current = waterMl;
+    if (waterMl <= before || reducedMotion()) return;
+    const id = Date.now();
+    setSplashes((s) => [...s, { id, fall: Math.max(12, surface + 6 - (C - R_GLASS + 10)) }]);
+    setSlosh(id);
+    const t = setTimeout(() => setSplashes((s) => s.filter((x) => x.id !== id)), 1200);
+    if (before < targetMl && waterMl >= targetMl) {
+      setCelebrate(id);
+      setTimeout(() => buzz([14, 70, 14, 70, 32]), 450);
+    }
+    return () => clearTimeout(t);
+    // Only arrivals matter: surface and targetMl are read at that moment.
+  }, [waterMl]);
+  const celebrating = celebrate > 0 && Date.now() - celebrate < 4200;
+  useEffect(() => {
+    if (!celebrate) return;
+    const t = setTimeout(() => setCelebrate(0), 4200);
+    return () => clearTimeout(t);
+  }, [celebrate]);
+
+  const sun = pt(sunMin, R);
+  const night = isNight(sunMin);
 
   const sessions = activities
     .filter((a) => !a.is_planned)
@@ -95,6 +185,17 @@ export default function DayDial({
       return { a, s, e: Math.min(1439, s + dur) };
     })
     .filter((x): x is { a: Activity; s: number; e: number } => x !== null);
+
+  // Meals that turned from planned to eaten while we were watching get a ring.
+  const wasEaten = useRef(new Map<string, boolean>());
+  const justEaten = new Set<string>();
+  for (const m of meals) {
+    const prev = wasEaten.current.get(m.id);
+    if (prev === false && m.completion !== null) justEaten.add(m.id);
+  }
+  useEffect(() => {
+    for (const m of meals) wasEaten.current.set(m.id, m.completion !== null);
+  });
 
   function pressStart() {
     held.current = false;
@@ -113,7 +214,7 @@ export default function DayDial({
   }
 
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[22rem] select-none animate-rise">
+    <div className="relative mx-auto aspect-square w-full max-w-[22rem] select-none">
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-full w-full overflow-visible" role="group" aria-label="Your day so far">
         <defs>
           <clipPath id={clip}>
@@ -121,17 +222,41 @@ export default function DayDial({
           </clipPath>
         </defs>
 
-        {/* Night: 21:00 to 06:00 */}
-        <path d={arc(21 * 60, 6 * 60, R)} className="stroke-rest/15" strokeWidth={22} fill="none" strokeLinecap="round" />
+        {/* Night: 21:00 to 06:00, with a few stars in it */}
+        <path d={arc(21 * 60, 6 * 60, R)} className="stroke-rest/15 animate-appear" strokeWidth={22} fill="none" strokeLinecap="round" />
+        {STARS.map((st, i) => {
+          const p = pt(st.m, st.r);
+          return (
+            <circle
+              key={i}
+              cx={p.x}
+              cy={p.y}
+              r={st.s}
+              className="fill-rest animate-twinkle"
+              style={{ transformBox: 'fill-box', transformOrigin: 'center', animationDelay: `${(i * 530) % 3600}ms` }}
+            />
+          );
+        })}
         {/* The whole day, then the part already lived */}
         <circle cx={C} cy={C} r={R} className="stroke-ink/[.08]" strokeWidth={2} fill="none" />
-        <path d={arc(0, Math.max(1, now), R)} className="stroke-ink/30" strokeWidth={3} fill="none" strokeLinecap="round" />
+        <path d={arc(0, Math.max(1, sunMin), R)} className="stroke-ink/30" strokeWidth={3} fill="none" strokeLinecap="round" />
 
-        {/* Hour marks */}
+        {/* Hour marks: they light up round the clock as the dial arrives */}
         {Array.from({ length: 24 }, (_, h) => {
           const a = pt(h * 60, R + 10);
           const b = pt(h * 60, R + (h % 6 === 0 ? 4 : 7));
-          return <line key={h} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="stroke-ink/20" strokeWidth={h % 6 === 0 ? 1.5 : 1} />;
+          return (
+            <line
+              key={h}
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              className="stroke-ink/20 animate-appear"
+              style={{ animationDelay: `${h * 22}ms` }}
+              strokeWidth={h % 6 === 0 ? 1.5 : 1}
+            />
+          );
         })}
         {[
           { h: 0, t: 'midnight' },
@@ -147,8 +272,8 @@ export default function DayDial({
           );
         })}
 
-        {/* Sessions */}
-        {sessions.map(({ a, s, e }) => (
+        {/* Sessions: drawn on, start to finish */}
+        {sessions.map(({ a, s, e }, i) => (
           <g
             key={a.id}
             role="button"
@@ -159,24 +284,44 @@ export default function DayDial({
             onKeyDown={(ev) => ev.key === 'Enter' && onOpenActivity(a)}
           >
             <path d={arc(s, e, R_SESSION)} className="stroke-transparent" strokeWidth={22} fill="none" />
-            <path d={arc(s, e, R_SESSION)} className="stroke-effort" strokeWidth={7} fill="none" strokeLinecap="round" />
+            <path
+              d={arc(s, e, R_SESSION)}
+              pathLength={1}
+              strokeDasharray="1"
+              className="stroke-effort animate-draw"
+              style={{ animationDelay: `${enterDelay(a.id, s, i)}ms` }}
+              strokeWidth={7}
+              fill="none"
+              strokeLinecap="round"
+            />
           </g>
         ))}
 
         {/* Water drops */}
         {water.map((w, i) => {
-          const p = pt(minutesOfDay(w.logged_at), R_WATER);
-          return <circle key={w.id} cx={p.x} cy={p.y} r={3.2} className="fill-water animate-pop" style={{ animationDelay: `${i * 30}ms` }} />;
+          const min = minutesOfDay(w.logged_at);
+          const p = pt(min, R_WATER);
+          return (
+            <circle
+              key={w.id}
+              cx={p.x}
+              cy={p.y}
+              r={3.2}
+              className="fill-water animate-pop"
+              style={{ transformBox: 'fill-box', transformOrigin: 'center', animationDelay: `${enterDelay(w.id, min, i)}ms` }}
+            />
+          );
         })}
 
-        {/* Meals */}
-        {meals.map((m) => {
+        {/* Meals: a bead glides along the ring when its time changes */}
+        {meals.map((m, i) => {
           const eaten = m.completion !== null;
           const min = eaten ? minutesOfDay(m.completion!.eaten_at) : SLOT_MIN[m.meal_type] ?? 12 * 60;
           const p = pt(min, R);
           const label = eaten
             ? `${m.meal_name}, eaten at ${clock(m.completion!.eaten_at)}`
             : `${m.meal_name}, planned for ${m.meal_type} (usual time shown)`;
+          const delay = enterDelay(m.id, min, i);
           return (
             <g
               key={m.id}
@@ -184,35 +329,119 @@ export default function DayDial({
               tabIndex={0}
               aria-label={label}
               className="cursor-pointer outline-none"
+              style={{ transform: `translate(${p.x}px, ${p.y}px)`, transition: 'transform 900ms cubic-bezier(0.65,0,0.35,1)' }}
               onClick={() => onOpenMeal(m)}
               onKeyDown={(ev) => ev.key === 'Enter' && onOpenMeal(m)}
             >
-              <circle cx={p.x} cy={p.y} r={16} className="fill-transparent" />
-              {eaten ? (
-                <circle cx={p.x} cy={p.y} r={8} className="fill-fuel stroke-cloud animate-pop" strokeWidth={3} />
-              ) : (
-                <circle cx={p.x} cy={p.y} r={7} className="fill-cloud stroke-fuel" strokeWidth={2} strokeDasharray="3 2.5" />
-              )}
+              <circle r={16} className="fill-transparent" />
+              {justEaten.has(m.id) && <circle r={10} className="fill-none stroke-fuel animate-ripple" style={CENTRE} strokeWidth={2} />}
+              <g key={String(eaten)} className="animate-pop" style={{ ...CENTRE, animationDelay: `${delay}ms` }}>
+                {eaten ? (
+                  <circle r={8} className="fill-fuel stroke-cloud" strokeWidth={3} />
+                ) : (
+                  <circle r={7} className="fill-cloud stroke-fuel" strokeWidth={2} strokeDasharray="3 2.5" />
+                )}
+              </g>
             </g>
           );
         })}
 
-        {/* The sun: now */}
-        <circle cx={sun.x} cy={sun.y} r={15} className="fill-sun/20 origin-center animate-breathe" style={{ transformOrigin: `${sun.x}px ${sun.y}px` }} />
-        <circle cx={sun.x} cy={sun.y} r={8} className="fill-sun stroke-cloud" strokeWidth={2.5} />
+        {/* Now: the sun by day, the moon by night */}
+        <g style={{ transform: `translate(${sun.x}px, ${sun.y}px)` }}>
+          {night ? (
+            <g key="moon" className="animate-pop" style={CENTRE}>
+              <circle r={14} className="fill-rest/15 animate-breathe" style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+              <circle r={8} className="fill-ink-ghost stroke-cloud" strokeWidth={2.5} />
+              <circle cx={3.6} cy={-2.6} r={6.4} className="fill-cloud" />
+            </g>
+          ) : (
+            <g key="sun" className="animate-pop" style={CENTRE}>
+              <g className="animate-spin-slow" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
+                {Array.from({ length: 8 }, (_, k) => {
+                  const a = (k / 8) * Math.PI * 2;
+                  return (
+                    <line
+                      key={k}
+                      x1={Math.cos(a) * 12}
+                      y1={Math.sin(a) * 12}
+                      x2={Math.cos(a) * 16}
+                      y2={Math.sin(a) * 16}
+                      className="stroke-sun/60"
+                      strokeWidth={1.75}
+                      strokeLinecap="round"
+                    />
+                  );
+                })}
+              </g>
+              <circle r={15} className="fill-sun/15 animate-breathe" style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+              <circle r={8} className="fill-sun stroke-cloud" strokeWidth={2.5} />
+            </g>
+          )}
+        </g>
+
+        {/* Reaching the target: a ring of light leaves the glass */}
+        {celebrating && (
+          <g key={celebrate} aria-hidden="true">
+            <circle cx={C} cy={C} r={R_GLASS + 6} className="fill-none stroke-water/40 animate-glow" strokeWidth={10} />
+            <g className="animate-rays" style={{ transformOrigin: `${C}px ${C}px`, animationDelay: '380ms' }}>
+              {Array.from({ length: 18 }, (_, k) => {
+                const a = (k / 18) * Math.PI * 2;
+                const r0 = R_GLASS + 12;
+                const r1 = R_GLASS + (k % 2 ? 20 : 26);
+                return (
+                  <line
+                    key={k}
+                    x1={C + Math.cos(a) * r0}
+                    y1={C + Math.sin(a) * r0}
+                    x2={C + Math.cos(a) * r1}
+                    y2={C + Math.sin(a) * r1}
+                    className={k % 3 === 0 ? 'stroke-sun' : 'stroke-water'}
+                    strokeWidth={2.5}
+                    strokeLinecap="round"
+                  />
+                );
+              })}
+            </g>
+          </g>
+        )}
 
         {/* The glass */}
         <circle cx={C} cy={C} r={R_GLASS + 6} className="fill-cloud" />
         <circle cx={C} cy={C} r={R_GLASS} className="fill-water/[.07]" />
         <g clipPath={`url(#${clip})`}>
-          <g style={{ transform: `translateY(${level - C - R_GLASS}px)`, transition: 'transform 1100ms cubic-bezier(0.22,1,0.36,1)' }}>
-            <g className="animate-sway-slow">
-              <path d={wave(C + R_GLASS + 6, 5)} className="fill-water/30" />
-            </g>
-            <g className="animate-sway">
-              <path d={wave(C + R_GLASS + 10, 4)} className="fill-water/60" />
+          <g style={{ transform: `translateY(${level - C - R_GLASS}px)` }}>
+            <g key={slosh} className={slosh ? 'animate-slosh' : ''} style={{ animationDelay: '430ms' }}>
+              <g className="animate-sway-slow">
+                <path d={wave(C + R_GLASS + 6, 5)} className="fill-water/30" />
+              </g>
+              <g className="animate-sway">
+                <path d={wave(C + R_GLASS + 10, 4)} className="fill-water/60" />
+              </g>
             </g>
           </g>
+          {splashes.map(({ id, fall }) => (
+            <g key={id} aria-hidden="true">
+              <g className="animate-drop" style={{ ...CENTRE, '--fall': `${fall}px` } as React.CSSProperties}>
+                <path d={teardrop(C, C - R_GLASS + 10, 6)} className="fill-water" />
+              </g>
+              {[-14, -7, 0, 8, 15].map((sx, k) => (
+                <circle
+                  key={k}
+                  cx={C}
+                  cy={surface + 6}
+                  r={k % 2 ? 1.8 : 2.4}
+                  className="fill-water animate-spray"
+                  style={
+                    {
+                      '--sx': `${sx}px`,
+                      '--sy': `${-14 - ((k * 7) % 12)}px`,
+                      animationDelay: '440ms',
+                    } as React.CSSProperties
+                  }
+                />
+              ))}
+            </g>
+          ))}
         </g>
         <circle cx={C} cy={C} r={R_GLASS} className="fill-none stroke-water/25" strokeWidth={1.5} />
       </svg>
@@ -235,15 +464,30 @@ export default function DayDial({
         ))}
         <span className="pointer-events-none flex flex-col items-center">
           <span className="num font-display text-[2.6rem] font-semibold leading-none">
-            {(waterMl / 1000).toFixed(1)}
+            {(shownMl / 1000).toFixed(1)}
             <span className="ml-0.5 text-lg font-medium text-ink-soft">L</span>
           </span>
-          <span className="mt-1 text-xs text-ink-soft">of {(targetMl / 1000).toFixed(1)} L water</span>
+          <span key={celebrating ? 'done' : 'of'} className="mt-1 text-xs text-ink-soft animate-appear">
+            {celebrating ? `that's your ${(targetMl / 1000).toFixed(1)} L` : `of ${(targetMl / 1000).toFixed(1)} L water`}
+          </span>
           <span className="mt-2 rounded-full bg-water/15 px-2 py-0.5 text-[11px] font-semibold text-water">tap +250</span>
         </span>
       </button>
     </div>
   );
+}
+
+/** Where along the replay's eased path the sun reaches a fraction of the way. */
+function easeInvert(f: number): number {
+  // Inverse of easeInOutCubic, so beads appear exactly as the sun passes them.
+  if (f <= 0) return 0;
+  if (f >= 1) return 1;
+  return f < 0.5 ? Math.cbrt(f / 4) : 1 - Math.cbrt((1 - f) / 4);
+}
+
+/** A drop pointing up, centred on (x, y). */
+function teardrop(x: number, y: number, r: number): string {
+  return `M${x},${y - r * 1.6} C${x + r * 0.9},${y - r * 0.4} ${x + r},${y + r * 0.2} ${x},${y + r} C${x - r},${y + r * 0.2} ${x - r * 0.9},${y - r * 0.4} ${x},${y - r * 1.6} Z`;
 }
 
 /**

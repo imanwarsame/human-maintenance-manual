@@ -78,10 +78,15 @@ export default function Sheet({ open, onClose, title, children }: Props) {
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="absolute inset-x-0 bottom-0 mx-auto max-w-lg rounded-t-[1.75rem] bg-cloud shadow-float outline-none max-h-[88dvh] flex flex-col"
+        className="absolute inset-x-0 bottom-0 mx-auto max-w-lg rounded-t-[1.75rem] bg-cloud shadow-float outline-none max-h-[88dvh] flex flex-col after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-16 after:bg-cloud after:content-['']"
         style={{
           transform: `translateY(${shown ? dragY : 640}px)`,
-          transition: dragging ? 'none' : 'transform 380ms cubic-bezier(0.22,1,0.36,1)',
+          // Opens with a little overshoot, like it was tossed up; closes straight.
+          transition: dragging
+            ? 'none'
+            : shown
+              ? 'transform 560ms cubic-bezier(0.32,1.28,0.5,1)'
+              : 'transform 300ms cubic-bezier(0.5,0,0.75,0.2)',
           paddingBottom: 'env(safe-area-inset-bottom)',
         }}
       >
@@ -109,7 +114,7 @@ export default function Sheet({ open, onClose, title, children }: Props) {
             </div>
           )}
         </div>
-        <div className="overflow-y-auto overscroll-contain px-6 pb-6 pt-2">{children}</div>
+        <div className={`overflow-y-auto overscroll-contain px-6 pb-6 pt-2 ${shown ? 'sheet-in' : ''}`}>{children}</div>
       </div>
     </div>,
     document.body,

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useReadiness, type ReadinessComponent } from '../hooks/useReadiness.ts';
 import { Deviation } from '../ui/Trace.tsx';
 import { Skeleton } from '../ui/controls.tsx';
+import { Count } from '../lib/motion.tsx';
 import Provenance from '../ui/Provenance.tsx';
 
 // How you woke up, read against yourself. Each signal is a dot on a track:
@@ -32,7 +33,7 @@ export default function Condition() {
   if (isLoading) return <Skeleton className="h-40" />;
   if (!data || data.score == null || !data.band) {
     return (
-      <section className="pebble p-5 animate-rise">
+      <section className="pebble p-5">
         <p className="eyebrow">How you woke up</p>
         <p className="mt-2 text-sm text-ink-soft">
           Readiness appears once a couple of weeks of sleep and heart-rate data have synced from intervals.icu.
@@ -48,12 +49,12 @@ export default function Condition() {
   const low = data.confidence === 'low';
 
   return (
-    <section className="pebble p-5 animate-rise">
+    <section className="pebble p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="eyebrow">How you woke up</p>
           <p className="mt-1 font-display text-5xl font-semibold leading-none num">
-            {Math.round(data.score)}
+            <Count value={data.score} duration={1200} delay={200} />
             <span className="ml-2 align-middle text-base font-medium text-ink-soft">{BAND_WORD[data.band]} readiness</span>
           </p>
         </div>
@@ -72,7 +73,7 @@ export default function Condition() {
             const sd = spread(c);
             const invert = c.metric === 'resting_hr';
             return (
-              <li key={c.metric} className="animate-appear">
+              <li key={c.metric} className="animate-rise">
                 <div className="mb-1.5 flex items-baseline justify-between text-sm">
                   <span className="font-medium">{c.label}</span>
                   <span className="num text-ink-soft">

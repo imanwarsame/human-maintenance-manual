@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Icon, type IconName } from '../ui/icons.tsx';
@@ -6,6 +6,7 @@ import { UndoProvider } from '../ui/UndoToast.tsx';
 import { LogProvider, useLog, type LogKind } from './LogSheets.tsx';
 import { isDemoMode, setDemoMode } from '../demo/mode.ts';
 import { tick } from '../lib/haptics.ts';
+import { directionBetween, setNavDirection } from '../lib/nav.ts';
 
 const TABS: { to: string; label: string; icon: IconName }[] = [
   { to: '/', label: 'Today', icon: 'today' },
@@ -113,23 +114,56 @@ function LogBloom() {
 }
 
 // A floating dock: the current place gets a pill with its name, the others
-// are just their marks. The + sits in the middle.
+// are just their marks. The pill is one shape that slides between tabs (it
+// follows the labels as they open and close), and the icon that receives it
+// lands with a little spring. The + sits in the middle.
 function Dock() {
+  const loc = useLocation();
+  const links = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
+  const active = TABS.find((t) => (t.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(t.to)))?.to ?? null;
+
+  useLayoutEffect(() => {
+    // Track the active tab for the length of the label animation, so the pill
+    // glides with the layout rather than jumping to where it will end up.
+    let raf = 0;
+    const until = performance.now() + 420;
+    const measure = () => {
+      const el = active ? links.current[active] : null;
+      setPill((prev) => {
+        const next = el ? { x: el.offsetLeft, w: el.offsetWidth } : prev;
+        return next && prev && next.x === prev.x && next.w === prev.w ? prev : next;
+      });
+      if (performance.now() < until) raf = requestAnimationFrame(measure);
+    };
+    measure();
+    return () => cancelAnimationFrame(raf);
+  }, [active]);
+
   const tab = (t: (typeof TABS)[number]) => (
     <NavLink
       key={t.to}
       to={t.to}
       end={t.to === '/'}
-      onClick={() => tick(6)}
+      viewTransition
+      ref={(el) => {
+        links.current[t.to] = el;
+      }}
+      onClick={() => {
+        tick(6);
+        setNavDirection(directionBetween(loc.pathname, t.to));
+      }}
       className={({ isActive }) =>
-        `press flex h-12 items-center justify-center gap-2 rounded-full px-4 transition-all duration-300 ease-settle ${
-          isActive ? 'bg-ink text-sky' : 'text-ink-faint hover:text-ink'
+        `press relative z-10 flex h-12 items-center justify-center gap-2 rounded-full px-4 transition-colors duration-300 ${
+          isActive ? 'text-sky' : 'text-ink-faint hover:text-ink'
         }`
       }
     >
       {({ isActive }) => (
         <>
-          <Icon name={t.icon} className="h-[22px] w-[22px]" strokeWidth={isActive ? 2 : 1.75} />
+          <span key={String(isActive)} className={isActive ? 'animate-nudge' : ''}>
+            <Icon name={t.icon} className="h-[22px] w-[22px]" strokeWidth={isActive ? 2 : 1.75} />
+          </span>
           <span
             className="overflow-hidden whitespace-nowrap text-sm font-semibold transition-all duration-300 ease-settle"
             style={{ maxWidth: isActive ? 72 : 0, opacity: isActive ? 1 : 0 }}
@@ -147,7 +181,20 @@ function Dock() {
       style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}
       aria-label="Main"
     >
-      <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-cloud/90 p-1.5 shadow-float backdrop-blur-xl border hairline">
+      <div className="relative pointer-events-auto flex items-center gap-1 rounded-full bg-cloud/90 p-1.5 shadow-float backdrop-blur-xl border hairline">
+        {pill && (
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 bottom-1.5 left-0 rounded-full bg-ink"
+            style={{
+              width: pill.w,
+              transform: `translateX(${pill.x}px)`,
+              opacity: active ? 1 : 0,
+              transition:
+                'transform 460ms cubic-bezier(0.34,1.36,0.5,1), width 460ms cubic-bezier(0.34,1.36,0.5,1), opacity 240ms ease',
+            }}
+          />
+        )}
         {tab(TABS[0])}
         {tab(TABS[1])}
         <div className="mx-1">
@@ -161,7 +208,9 @@ function Dock() {
 
 export default function Shell() {
   const loc = useLocation();
-  useEffect(() => {
+  // Layout effect, so the new page is already at the top when the page
+  // transition takes its picture.
+  useLayoutEffect(() => {
     window.scrollTo({ top: 0 });
   }, [loc.pathname]);
   const demo = isDemoMode();
@@ -189,7 +238,11 @@ export function MeButton() {
   return (
     <NavLink
       to="/me"
-      onClick={() => tick(6)}
+      viewTransition
+      onClick={() => {
+        tick(6);
+        setNavDirection('up');
+      }}
       aria-label="Me: settings and sources"
       className="press grid h-11 w-11 place-items-center rounded-full bg-cloud shadow-lift border hairline"
     >
@@ -203,7 +256,7 @@ export function MeButton() {
 
 export function PageHeader({ eyebrow, title, right }: { eyebrow?: string; title: string; right?: React.ReactNode }) {
   return (
-    <header className="mb-6 flex items-end justify-between gap-4 animate-rise">
+    <header className="mb-6 flex items-end justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
         <h1 className="text-[2rem] font-semibold leading-[1.05]">{title}</h1>

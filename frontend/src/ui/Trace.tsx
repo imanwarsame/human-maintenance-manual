@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { shortDay } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
+import { useArrived } from '../lib/motion.tsx';
 
 export interface Point {
   date: string;
@@ -126,10 +127,11 @@ export function Trace({ data, hue, format, height = 96, band = true, reference, 
   return (
     <div className="relative">
       <svg
+        key={`${data.length}-${data[0]?.date}`}
         ref={ref}
         viewBox={`0 0 ${W} ${height}`}
         preserveAspectRatio="none"
-        className={`block w-full touch-pan-y text-${hue} cursor-crosshair overflow-visible`}
+        className={`block w-full touch-pan-y text-${hue} cursor-crosshair overflow-visible animate-reveal`}
         style={{ height }}
         role="img"
         aria-label={label}
@@ -170,10 +172,15 @@ export function Trace({ data, hue, format, height = 96, band = true, reference, 
       {[active ?? lastIdx].map((i) =>
         i >= 0 && data[i]?.value != null ? (
           <span
-            key={i}
-            className={`pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-${hue} ring-[3px] ring-cloud`}
+            key={active == null ? `last-${data.length}-${data[0]?.date}` : i}
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
             style={{ left: `${(geo.x(i) / W) * 100}%`, top: geo.y(data[i].value as number) }}
-          />
+          >
+            <span
+              className={`block h-2.5 w-2.5 rounded-full bg-${hue} ring-[3px] ring-cloud ${active == null ? 'animate-pop' : ''}`}
+              style={{ animationDelay: active == null ? '850ms' : undefined }}
+            />
+          </span>
         ) : null,
       )}
       <Readout point={active != null ? data[active] : null} format={format} x={active != null ? geo.x(active) : 0} />
@@ -197,6 +204,7 @@ export function Bars({ data, hue, format, height = 80, reference, label }: Omit<
   return (
     <div className="relative">
       <svg
+        key={`${data.length}-${data[0]?.date}`}
         ref={ref}
         viewBox={`0 0 ${W} ${height}`}
         preserveAspectRatio="none"
@@ -218,6 +226,8 @@ export function Bars({ data, hue, format, height = 80, reference, label }: Omit<
               rx={Math.min(3, bw * 0.3)}
               fill="currentColor"
               opacity={idx == null || idx === i ? 0.9 : 0.35}
+              className="animate-grow-y transition-opacity duration-200"
+              style={{ transformBox: 'fill-box', transformOrigin: 'bottom', animationDelay: `${Math.round((i / data.length) * 520)}ms` }}
             />
           );
         })}
@@ -257,6 +267,7 @@ export function Deviation({
   invert?: boolean;
   hue?: Hue;
 }) {
+  const arrived = useArrived(250);
   const span = Math.max(sd * 3, Math.abs(value - mean) * 1.15, 1e-6);
   const pos = (v: number) => 50 + ((invert ? mean - v : v - mean) / span) * 50;
   const outside = Math.abs(value - mean) > sd;
@@ -272,7 +283,7 @@ export function Deviation({
         className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-cloud transition-[left] duration-700 ease-settle ${
           outside ? `bg-${hue === 'ink' ? 'sun' : hue}` : 'bg-ink-soft'
         }`}
-        style={{ left: `${Math.max(3, Math.min(97, pos(value)))}%` }}
+        style={{ left: arrived ? `${Math.max(3, Math.min(97, pos(value)))}%` : '50%', transitionDuration: '1000ms', transitionTimingFunction: 'cubic-bezier(0.34,1.3,0.5,1)' }}
       />
     </div>
   );

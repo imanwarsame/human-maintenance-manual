@@ -58,7 +58,7 @@ export default function Trends() {
   const { data, isLoading, isError } = useProgress();
 
   return (
-    <div>
+    <div className="stagger">
       <PageHeader eyebrow="Patterns, not verdicts" title="Trends" />
       <div className="sticky top-0 z-20 -mx-5 mb-5 bg-sky/85 px-5 pb-3 pt-2 backdrop-blur-xl">
         <Segmented label="Range" value={range} onChange={setRange} options={RANGES} />
@@ -270,7 +270,7 @@ function Training({
               <li key={v.muscle_group} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-3 text-sm">
                 <span className="truncate text-ink-soft">{v.muscle_group}</span>
                 <span className="h-2.5 overflow-hidden rounded-full bg-ink/[.07]">
-                  <span className="block h-full rounded-full bg-effort/80" style={{ width: `${(v.volume / maxVol) * 100}%` }} />
+                  <span className="block h-full origin-left rounded-full bg-effort/80 animate-grow-x" style={{ width: `${(v.volume / maxVol) * 100}%` }} />
                 </span>
                 <span className="num text-xs text-ink-faint">{v.volume > 0 ? `${v.volume.toLocaleString()} kg` : `${v.sets} sets`}</span>
               </li>
@@ -453,7 +453,7 @@ function PatternCard({ c }: { c: CorrelationResult }) {
         <div className="relative h-2 flex-1 rounded-full bg-ink/[.07]" aria-hidden="true">
           <span className="absolute left-1/2 top-0 h-full w-px bg-ink/25" />
           <span
-            className="absolute top-0 h-full rounded-full bg-rest"
+            className={`absolute top-0 h-full rounded-full bg-rest animate-grow-x ${r >= 0 ? 'origin-left' : 'origin-right'}`}
             style={r >= 0 ? { left: '50%', width: `${r * 50}%` } : { right: '50%', width: `${-r * 50}%` }}
           />
         </div>

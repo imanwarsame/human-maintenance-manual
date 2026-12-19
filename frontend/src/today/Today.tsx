@@ -17,6 +17,7 @@ import { useWaterTarget, useFuelTargets, isTrainingDay } from '../lib/targets.ts
 import { phaseAt } from '../lib/sky.ts';
 import { todayStr } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
+import { Count, useArrived } from '../lib/motion.tsx';
 import type { Activity, MealPlan, TodaySummary } from '../types/index.ts';
 
 const GREETING = { dawn: 'Good morning', day: 'Good afternoon', dusk: 'Good evening', night: 'Still up?' } as const;
@@ -32,9 +33,9 @@ export default function Today() {
   const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
-    <div>
+    <div className="stagger">
       <PageHeader eyebrow={date} title={greeting} />
-      <div className="-mt-3 mb-4 animate-rise">
+      <div className="-mt-3 mb-4">
         <FreshnessLine />
       </div>
 
@@ -44,7 +45,7 @@ export default function Today() {
         <TodayDial today={today} onOpenMeal={setMeal} onOpenActivity={setActivity} />
       )}
 
-      <div className="mt-8 space-y-4">
+      <div className="mt-8 space-y-4 stagger">
         <Condition />
         <ClaudeNote />
         {today && <StillToDo today={today} onOpenMeal={setMeal} onOpenActivity={setActivity} />}
@@ -124,7 +125,7 @@ function ClaudeNote() {
   const showWeekly = weekly != null && [0, 1, 2].includes(new Date().getDay());
 
   return (
-    <section className="pebble relative overflow-hidden p-5 animate-rise">
+    <section className="pebble relative overflow-hidden p-5">
       <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-sun/10" aria-hidden="true" />
       <div className="relative">
         <div className="mb-3 flex items-center justify-between">
@@ -176,7 +177,7 @@ function StillToDo({
   if (meals.length === 0 && sessions.length === 0) {
     if (today.meals.length === 0 && today.activities.length === 0) return null;
     return (
-      <section className="pebble p-5 text-center animate-rise">
+      <section className="pebble p-5 text-center animate-pop">
         <p className="font-display text-lg font-semibold">Nothing left on today's plan.</p>
         <p className="mt-1 text-sm text-ink-soft">{done} {done === 1 ? 'thing' : 'things'} logged so far.</p>
       </section>
@@ -184,7 +185,7 @@ function StillToDo({
   }
 
   return (
-    <section className="animate-rise">
+    <section>
       <div className="mb-2 flex items-baseline justify-between px-1">
         <p className="eyebrow">Still on today's plan</p>
         <p className="text-[11px] text-ink-faint">swipe right when it's done</p>
@@ -204,6 +205,7 @@ function StillToDo({
           <SwipeRow
             key={m.id}
             onTap={() => onOpenMeal(m)}
+            leaveOn={['complete', 'remove']}
             completeLabel="Eaten"
             onComplete={() => {
               tick(18);
@@ -248,13 +250,13 @@ function Fuel({ today }: { today: TodaySummary }) {
   ];
 
   return (
-    <section className="pebble p-5 animate-rise">
+    <section className="pebble p-5">
       <div className="flex items-baseline justify-between">
         <p className="eyebrow">Fuel so far</p>
         <span className="text-xs text-ink-faint">{training ? 'Training day' : 'Rest day'}</span>
       </div>
       <p className="mt-2 font-display text-4xl font-semibold num">
-        {Math.round(kcal).toLocaleString()}
+        <Count value={kcal} delay={150} />
         {t.kcal != null && <span className="ml-1.5 text-base font-medium text-ink-faint">of {t.kcal.toLocaleString()} kcal</span>}
       </p>
       {t.kcal != null && <Meter value={kcal} target={t.kcal} />}
@@ -262,7 +264,7 @@ function Fuel({ today }: { today: TodaySummary }) {
         {rows.map((r) => (
           <div key={r.label}>
             <p className="num text-sm font-semibold">
-              {Math.round(r.v)}
+              <Count value={r.v} delay={250} />
               {r.t != null && <span className="font-normal text-ink-faint">/{r.t}</span>}
               <span className="text-ink-faint"> g</span>
             </p>
@@ -284,10 +286,11 @@ function Fuel({ today }: { today: TodaySummary }) {
 // change of colour, because going over is information, not a failure.
 function Meter({ value, target, thin = false }: { value: number; target: number; thin?: boolean }) {
   const pct = (value / Math.max(1, target)) * 100;
-  const shown = Math.min(100, pct);
+  const arrived = useArrived(thin ? 260 : 160);
+  const shown = arrived ? Math.min(100, pct) : 0;
   return (
     <div className={`relative mt-2 overflow-hidden rounded-full bg-ink/[.07] ${thin ? 'h-1' : 'h-2'}`}>
-      <div className="h-full rounded-full bg-fuel transition-[width] duration-700 ease-settle" style={{ width: `${shown}%` }} />
+      <div className="h-full rounded-full bg-fuel transition-[width] duration-1000 ease-settle" style={{ width: `${shown}%` }} />
       {pct > 100 && <div className="absolute inset-y-0 right-0 w-1 bg-ink/40" title={`${Math.round(pct)}% of target`} />}
     </div>
   );

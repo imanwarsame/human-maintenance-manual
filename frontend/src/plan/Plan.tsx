@@ -16,6 +16,8 @@ import { useDismissPlannedActivity } from '../hooks/useActivities.ts';
 import { useFuelTargets, useWaterTarget, isTrainingDay } from '../lib/targets.ts';
 import { addDays, atTime, clock, dayLabel, minutesOfDay, parseDate, todayStr, weekOf } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
+import { usePrevious } from '../lib/motion.tsx';
+import Burst from '../ui/Burst.tsx';
 import type { Activity, MealPlan } from '../types/index.ts';
 
 type Filter = 'all' | 'food' | 'training';
@@ -72,10 +74,14 @@ export default function Plan() {
     ...(filter !== 'food' ? sessionItems(dayActs) : []),
   ].sort((a, b) => a.at - b.at);
 
+  // Days slide in from the side you are moving towards.
+  const prevDate = usePrevious(date);
+  const slide = prevDate && prevDate !== date ? (date > prevDate ? 'animate-slide-left' : 'animate-slide-right') : '';
+
   const weekLabel = `${parseDate(week[0]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${parseDate(week[6]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
 
   return (
-    <div>
+    <div className="stagger">
       <PageHeader
         eyebrow={weekLabel}
         title={dayLabel(date)}
@@ -103,6 +109,7 @@ export default function Plan() {
         />
       </div>
 
+      <div key={date} className={slide}>
       {lm || la ? (
         <div className="space-y-2">
           <Skeleton className="h-20" />
@@ -112,7 +119,7 @@ export default function Plan() {
       ) : items.length === 0 ? (
         <EmptyDay date={date} filter={filter} />
       ) : (
-        <ol className="relative space-y-2.5">
+        <ol className="stagger relative space-y-2.5">
           <span className="absolute bottom-6 left-[1.6rem] top-6 w-px bg-ink/10" aria-hidden="true" />
           {items.map((it) =>
             it.kind === 'meal' ? (
@@ -125,6 +132,7 @@ export default function Plan() {
       )}
 
       <DayFooter date={date} meals={dayMeals} acts={dayActs} filter={filter} />
+      </div>
 
       <DetailSheets
         meal={meal}
@@ -157,6 +165,9 @@ function WeekRibbon({
 }) {
   const start = useRef<number | null>(null);
   const [dx, setDx] = useState(0);
+  const selIdx = week.indexOf(date);
+  const prevWeek = usePrevious(week[0]);
+  const slide = prevWeek && prevWeek !== week[0] ? (week[0] > prevWeek ? 'animate-slide-left' : 'animate-slide-right') : '';
   return (
     <div
       className="touch-pan-y select-none"
@@ -176,9 +187,22 @@ function WeekRibbon({
       }}
     >
       <div
-        className="grid grid-cols-7 gap-1.5"
+        key={week[0]}
+        className={`relative grid grid-cols-7 gap-1.5 ${slide}`}
         style={{ transform: `translateX(${dx / 3}px)`, transition: start.current == null ? 'transform 380ms cubic-bezier(0.22,1,0.36,1)' : 'none' }}
       >
+        {/* One pill that slides to the chosen day. */}
+        {selIdx >= 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 rounded-2xl bg-ink shadow-lift"
+            style={{
+              width: 'calc((100% - 2.25rem) / 7)',
+              transform: `translateX(calc(${selIdx} * (100% + 0.375rem)))`,
+              transition: 'transform 440ms cubic-bezier(0.34,1.3,0.5,1)',
+            }}
+          />
+        )}
         {week.map((d) => {
           const sel = d === date;
           const dm = meals.filter((m) => m.date === d);
@@ -195,8 +219,8 @@ function WeekRibbon({
               }}
               aria-current={sel ? 'date' : undefined}
               aria-label={`${dayLabel(d)}: ${eaten} of ${dm.length} meals eaten, ${done} sessions recorded, ${planned} planned`}
-              className={`press flex flex-col items-center gap-1 rounded-2xl py-2.5 transition-colors duration-300 ${
-                sel ? 'bg-ink text-sky shadow-lift' : d === today ? 'bg-cloud shadow-lift' : 'hover:bg-cloud/60'
+              className={`press relative z-10 flex flex-col items-center gap-1 rounded-2xl py-2.5 transition-colors duration-300 ${
+                sel ? 'text-sky' : d === today ? 'bg-cloud shadow-lift' : 'hover:bg-cloud/60'
               }`}
             >
               <span className={`text-[11px] font-semibold uppercase ${sel ? 'opacity-70' : 'text-ink-faint'}`}>
@@ -222,7 +246,10 @@ function Bead({ hue, filled, icon }: { hue: 'fuel' | 'effort'; filled: boolean; 
   const off = hue === 'fuel' ? 'bg-cloud text-fuel border-2 border-dashed border-fuel/60' : 'bg-cloud text-effort border-2 border-dashed border-effort/60';
   return (
     <span className={`relative z-10 grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors duration-500 ${filled ? on : off}`}>
-      <Icon name={filled ? 'check' : icon} className="h-5 w-5" strokeWidth={filled ? 2.5 : 1.75} />
+      <span key={String(filled)} className={filled ? 'animate-nudge' : 'animate-appear'}>
+        <Icon name={filled ? 'check' : icon} className="h-5 w-5" strokeWidth={filled ? 2.5 : 1.75} />
+      </span>
+      <Burst fire={filled} hue={hue} count={12} spread={34} />
     </span>
   );
 }

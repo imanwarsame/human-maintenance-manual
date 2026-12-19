@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { tick } from '../lib/haptics.ts';
+import { reducedMotion } from '../lib/motion.tsx';
 
 interface Props {
   children: React.ReactNode;
@@ -11,6 +12,12 @@ interface Props {
   removeLabel?: string;
   onTap?: () => void;
   className?: string;
+  /**
+   * Which commits take the row away: it flies off the way it was pushed, folds
+   * shut, and only then is the callback run. Default: removing does, finishing
+   * doesn't (finished rows usually stay and change state).
+   */
+  leaveOn?: ('complete' | 'remove')[];
 }
 
 const THRESHOLD = 88;
@@ -26,8 +33,25 @@ export default function SwipeRow({
   removeLabel = 'Remove',
   onTap,
   className = '',
+  leaveOn = ['remove'],
 }: Props) {
   const [dx, setDx] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [folded, setFolded] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  function commit(kind: 'complete' | 'remove', run: () => void) {
+    if (!leaveOn.includes(kind) || reducedMotion()) {
+      run();
+      setDx(0);
+      return;
+    }
+    const dir = kind === 'complete' ? 1 : -1;
+    setLeaving(true);
+    setDx(dir * ((box.current?.offsetWidth ?? 400) + 32));
+    setTimeout(() => setFolded(true), 180);
+    setTimeout(run, 440);
+  }
   const [settling, setSettling] = useState(false);
   const start = useRef<{ x: number; y: number; locked: 'x' | 'y' | null } | null>(null);
   const armed = useRef(false);
@@ -67,16 +91,21 @@ export default function SwipeRow({
       return;
     }
     setSettling(true);
-    if (armed.current && dx > 0 && onComplete) onComplete();
-    if (armed.current && dx < 0 && onRemove) onRemove();
+    const wasArmed = armed.current;
     armed.current = false;
+    if (wasArmed && dx > 0 && onComplete) return commit('complete', onComplete);
+    if (wasArmed && dx < 0 && onRemove) return commit('remove', onRemove);
     setDx(0);
   }
 
   const progress = Math.min(1, Math.abs(dx) / THRESHOLD);
 
   return (
-    <div className={`relative overflow-hidden rounded-pebble ${className}`}>
+    <div
+      className={`grid transition-[grid-template-rows,opacity] duration-300 ease-settle ${className}`}
+      style={{ gridTemplateRows: folded ? '0fr' : '1fr', opacity: folded ? 0 : 1 }}
+    >
+    <div ref={box} className="relative min-h-0 overflow-hidden rounded-pebble">
       {dx !== 0 && (
         <div
           className={`absolute inset-0 flex items-center px-6 text-sm font-semibold ${
@@ -92,7 +121,11 @@ export default function SwipeRow({
         className="relative touch-pan-y select-none"
         style={{
           transform: `translateX(${dx}px)`,
-          transition: settling ? 'transform 420ms cubic-bezier(0.22,1,0.36,1)' : 'none',
+          transition: leaving
+            ? 'transform 320ms cubic-bezier(0.5,0,0.75,0.2)'
+            : settling
+              ? 'transform 520ms cubic-bezier(0.34,1.4,0.5,1)'
+              : 'none',
         }}
         onPointerDown={down}
         onPointerMove={move}
@@ -106,6 +139,7 @@ export default function SwipeRow({
       >
         {children}
       </div>
+    </div>
     </div>
   );
 }

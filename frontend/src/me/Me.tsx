@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { goBackWithTransition, setNavDirection } from '../lib/nav.ts';
 import { Icon } from '../ui/icons.tsx';
 import { PrimaryButton, Segmented, Stepper, Toggle } from '../ui/controls.tsx';
 import Provenance, { formatWhen } from '../ui/Provenance.tsx';
@@ -23,9 +24,13 @@ export default function Me() {
   const navigate = useNavigate();
   return (
     <div>
-      <header className="mb-6 flex items-center gap-3 animate-rise">
+      <header className="mb-6 flex items-center gap-3">
         <button
-          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+          onClick={() =>
+            window.history.length > 1
+              ? goBackWithTransition(() => navigate(-1), 'down')
+              : (setNavDirection('down'), navigate('/', { viewTransition: true }))
+          }
           className="press grid h-11 w-11 place-items-center rounded-full bg-cloud shadow-lift border hairline"
           aria-label="Back"
         >
@@ -33,7 +38,7 @@ export default function Me() {
         </button>
         <h1 className="text-[2rem] font-semibold">Me</h1>
       </header>
-      <div className="space-y-8">
+      <div className="space-y-8 stagger">
         <Sources />
         <Appearance />
         <WaterTarget />
@@ -47,7 +52,7 @@ export default function Me() {
 
 function Group({ title, children, footer }: { title: string; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <section className="animate-rise">
+    <section>
       <p className="eyebrow mb-2 px-1">{title}</p>
       <div className="pebble divide-y hairline">{children}</div>
       {footer && <div className="mt-2 px-1 text-xs text-ink-faint">{footer}</div>}

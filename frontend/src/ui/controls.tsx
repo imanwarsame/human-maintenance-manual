@@ -1,4 +1,5 @@
 import { tick } from '../lib/haptics.ts';
+import { usePrevious } from '../lib/motion.tsx';
 
 export function Toggle({
   on,
@@ -26,8 +27,8 @@ export function Toggle({
       }`}
     >
       <span
-        className="absolute top-1 left-1 h-6 w-6 rounded-full bg-white shadow-lift transition-transform duration-300 ease-settle"
-        style={{ transform: on ? 'translateX(1.25rem)' : 'none' }}
+        className="absolute top-1 left-1 h-6 w-6 rounded-full bg-white shadow-lift transition-transform duration-500"
+        style={{ transform: on ? 'translateX(1.25rem)' : 'none', transitionTimingFunction: 'cubic-bezier(0.34,1.56,0.5,1)' }}
       />
     </button>
   );
@@ -56,10 +57,11 @@ export function Segmented<T extends string | number>({
     >
       <span
         aria-hidden="true"
-        className="absolute top-1 bottom-1 left-1 rounded-full bg-cloud shadow-lift transition-transform duration-300 ease-settle"
+        className="absolute top-1 bottom-1 left-1 rounded-full bg-cloud shadow-lift transition-transform duration-500"
         style={{
           width: `calc((100% - 0.5rem) / ${options.length})`,
           transform: `translateX(${idx * 100}%)`,
+          transitionTimingFunction: 'cubic-bezier(0.34,1.3,0.5,1)',
         }}
       />
       {options.map((o) => (
@@ -99,6 +101,7 @@ export function Stepper({
   format: (v: number) => string;
   label: string;
 }) {
+  const prev = usePrevious(value);
   const btn =
     'press grid h-12 w-12 place-items-center rounded-full bg-mist text-xl font-semibold text-ink-soft disabled:opacity-30';
   return (
@@ -114,8 +117,11 @@ export function Stepper({
       >
         −
       </button>
-      <output className="num font-display text-4xl font-semibold" aria-live="polite">
-        {format(value)}
+      <output className="num relative overflow-hidden font-display text-4xl font-semibold" aria-live="polite">
+        {/* Rolls up when it goes up, down when it goes down. */}
+        <span key={value} className={`inline-block ${prev == null || prev === value ? '' : value > prev ? 'animate-roll-up' : 'animate-roll-down'}`}>
+          {format(value)}
+        </span>
       </output>
       <button
         className={btn}

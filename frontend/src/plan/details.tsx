@@ -12,6 +12,7 @@ import { useUpdateExerciseWeights } from '../hooks/useExerciseWeights.ts';
 import { api } from '../api/client.ts';
 import { atTime, clock, dayLabel, hhmm, todayStr } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
+import Burst from '../ui/Burst.tsx';
 import type { Activity, Exercise, MealPlan } from '../types/index.ts';
 
 const MEAL_NAME: Record<string, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' };
@@ -282,6 +283,7 @@ function ExerciseList({ activity, exercises }: { activity: Activity; exercises: 
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const weightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const done = list.filter((e) => e.completed).length;
+  const allDone = list.length > 0 && done === list.length;
 
   // The list updates at once; the save waits for a pause in tapping so a run
   // of stepper presses becomes one request.
@@ -308,12 +310,18 @@ function ExerciseList({ activity, exercises }: { activity: Activity; exercises: 
     <div className="space-y-2">
       <div className="flex items-baseline justify-between">
         <p className="eyebrow">Lifts</p>
-        <p className="num text-xs font-semibold text-ink-faint">
-          {done} of {list.length} done
+        <p key={String(allDone)} className={`num text-xs font-semibold ${allDone ? 'text-sun animate-pop' : 'text-ink-faint'}`}>
+          {allDone ? 'All done' : `${done} of ${list.length} done`}
         </p>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-ink/[.07]">
-        <div className="h-full rounded-full bg-sun transition-[width] duration-500 ease-settle" style={{ width: `${(done / list.length) * 100}%` }} />
+      <div className="relative">
+        <div className="h-1.5 overflow-hidden rounded-full bg-ink/[.07]">
+          <div
+            className="h-full rounded-full bg-sun transition-[width] duration-700"
+            style={{ width: `${(done / list.length) * 100}%`, transitionTimingFunction: 'cubic-bezier(0.34,1.3,0.5,1)' }}
+          />
+        </div>
+        <Burst fire={allDone} count={18} spread={70} />
       </div>
       <ul className="space-y-2 pt-1">
         {list.map((ex, i) => (
@@ -326,15 +334,16 @@ function ExerciseList({ activity, exercises }: { activity: Activity; exercises: 
                 }}
                 aria-pressed={!!ex.completed}
                 aria-label={`${ex.name}: ${ex.completed ? 'done' : 'not done'}`}
-                className={`press grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-colors duration-300 ${
+                className={`press relative grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-colors duration-300 ${
                   ex.completed ? 'border-sun bg-sun text-on-sun' : 'border-ink/15 text-transparent'
                 }`}
               >
                 {ex.completed && (
-                  <span className="animate-pop">
+                  <span className="animate-nudge">
                     <Icon name="check" className="h-4 w-4" strokeWidth={3} />
                   </span>
                 )}
+                <Burst fire={!!ex.completed} count={8} spread={24} />
               </button>
               <span className={`flex-1 text-sm font-semibold transition-colors ${ex.completed ? 'text-ink-faint' : ''}`}>{ex.name}</span>
               <button
