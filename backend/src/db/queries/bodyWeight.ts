@@ -50,3 +50,9 @@ export async function upsertBodyWeight(
   if (error) throw error;
   return data;
 }
+
+/** Removes the weigh-in for a date. There is one per date, so the date is its key. */
+export async function deleteBodyWeight(date: string): Promise<void> {
+  const { error } = await supabase.from('body_weight_logs').delete().eq('date', date);
+  if (error) throw error;
+}

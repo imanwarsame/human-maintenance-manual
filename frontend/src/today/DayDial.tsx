@@ -222,8 +222,10 @@ export default function DayDial({
           </clipPath>
         </defs>
 
-        {/* Night: 21:00 to 06:00, with a few stars in it */}
-        <path d={arc(21 * 60, 6 * 60, R)} className="stroke-rest/15 animate-appear" strokeWidth={22} fill="none" strokeLinecap="round" />
+        {/* Night: a fixed 21:00 to 06:00 marker with a few stars in it. It is
+            not your sleep: synced wellness gives sleep length, not bed and
+            wake times, so there is nothing honest to place on the clock. */}
+        <path d={arc(21 * 60, 6 * 60, R)} className="stroke-rest/10 animate-appear" strokeWidth={12} fill="none" strokeLinecap="round" />
         {STARS.map((st, i) => {
           const p = pt(st.m, st.r);
           return (

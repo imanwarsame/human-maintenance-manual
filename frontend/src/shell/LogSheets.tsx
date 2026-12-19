@@ -1,12 +1,13 @@
-import { createContext, useCallback, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Sheet from '../ui/Sheet.tsx';
 import { PrimaryButton, Segmented, Stepper } from '../ui/controls.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { useLogWater } from '../hooks/useToday.ts';
 import { useAddMeal } from '../hooks/useMealsForDate.ts';
 import { usePlanContext } from '../hooks/usePlanContext.ts';
-import { useLogBodyWeight, useProgress } from '../hooks/useProgress.ts';
-import { todayStr, dayLabel } from '../lib/dates.ts';
+import { useDeleteBodyWeight, useLogBodyWeight, useProgress } from '../hooks/useProgress.ts';
+import { useUndoDelete } from '../ui/UndoToast.tsx';
+import { addDays, todayStr, dayLabel } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
 import type { CommonMeal, MealType } from '../types/index.ts';
 
@@ -174,44 +175,189 @@ function MealLog({ date, onDone }: { date: string; onDone: () => void }) {
   );
 }
 
-function WeightLog({ date, onDone }: { date: string; onDone: () => void }) {
+// One sheet for adding a weigh-in and for correcting one. It opens on a date;
+// if there is already a weigh-in that day it loads it, so saving edits it rather
+// than silently writing over it. Step the date back to fill in a missed day.
+function WeightLog({ date: initialDate, onDone }: { date: string; onDone: () => void }) {
   const { data } = useProgress();
-  const last = data?.bodyWeight?.[data.bodyWeight.length - 1];
-  const [kg, setKg] = useState<number>(last?.weight_kg ?? 75);
-  const [fat, setFat] = useState<number | null>(last?.body_fat_pct ?? null);
+  const logs = data?.bodyWeight ?? [];
+  const [date, setDate] = useState(initialDate);
+  const existing = logs.find((l) => l.date === date) ?? null;
+  const before = [...logs].reverse().find((l) => l.date < date) ?? logs[logs.length - 1] ?? null;
+  const seed = existing ?? before;
+  const lastFat = [...logs].reverse().find((l) => l.body_fat_pct != null)?.body_fat_pct ?? 20;
+  const lastMuscle = [...logs].reverse().find((l) => l.muscle_mass_kg != null)?.muscle_mass_kg ?? 55;
+
+  const [kg, setKg] = useState<number>(seed?.weight_kg ?? 75);
+  const [fat, setFat] = useState<number | null>(existing ? existing.body_fat_pct : (before?.body_fat_pct ?? null));
+  const [muscle, setMuscle] = useState<number | null>(existing ? existing.muscle_mass_kg : (before?.muscle_mass_kg ?? null));
   const { mutate, isPending } = useLogBodyWeight();
+  const { mutate: deleteNow } = useDeleteBodyWeight();
+  const { scheduleDelete } = useUndoDelete();
+
+  // History may still be loading when the sheet opens: seed from it once it
+  // lands, unless you have already started changing numbers.
+  const touched = useRef(false);
+  const seeded = useRef(logs.length > 0);
+  useEffect(() => {
+    if (seeded.current || touched.current || logs.length === 0) return;
+    seeded.current = true;
+    const e = logs.find((l) => l.date === date);
+    const b = [...logs].reverse().find((l) => l.date < date) ?? logs[logs.length - 1];
+    const src = e ?? b;
+    setKg(src.weight_kg);
+    setFat(src.body_fat_pct);
+    setMuscle(src.muscle_mass_kg);
+  }, [logs, date]);
+
+  // Moving to another day loads that day's weigh-in if there is one.
+  function moveTo(d: string) {
+    tick(6);
+    setDate(d);
+    const e = logs.find((l) => l.date === d);
+    if (e) {
+      setKg(e.weight_kg);
+      setFat(e.body_fat_pct);
+      setMuscle(e.muscle_mass_kg);
+    }
+  }
+
+  const today = todayStr();
   return (
-    <div className="space-y-6">
-      <div className="rounded-2xl bg-mist p-5">
-        <Stepper value={kg} onChange={setKg} step={0.1} min={30} max={250} format={(v) => `${v.toFixed(1)} kg`} label="weight" />
-        {last && <p className="mt-3 text-center text-xs text-ink-faint">Last: {last.weight_kg} kg</p>}
+    <div className="space-y-5">
+      <div className="flex items-center justify-between rounded-full bg-mist p-1">
+        <button className="press grid h-10 w-10 place-items-center rounded-full text-ink-soft" aria-label="Day before" onClick={() => moveTo(addDays(date, -1))}>
+          <Icon name="back" className="h-5 w-5" />
+        </button>
+        <p className="text-center">
+          <span key={date} className="block animate-appear font-semibold">{dayLabel(date)}</span>
+          <span className="block text-[11px] text-ink-faint">{existing ? (existing.source === 'garmin' ? 'from your scale · editing' : 'editing') : 'new weigh-in'}</span>
+        </p>
+        <button
+          className="press grid h-10 w-10 place-items-center rounded-full text-ink-soft disabled:opacity-30"
+          aria-label="Day after"
+          disabled={date >= today}
+          onClick={() => moveTo(addDays(date, 1))}
+        >
+          <Icon name="chevron" className="h-5 w-5" />
+        </button>
       </div>
-      <div className="rounded-2xl bg-mist p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="eyebrow">Body fat (optional)</p>
-          {fat != null && (
-            <button className="text-xs font-semibold text-ink-faint" onClick={() => setFat(null)}>
-              Clear
-            </button>
-          )}
-        </div>
-        {fat == null ? (
-          <button className="press w-full rounded-full bg-cloud py-3 text-sm font-semibold text-ink-soft" onClick={() => setFat(18)}>
-            Add body fat
-          </button>
-        ) : (
-          <Stepper value={fat} onChange={setFat} step={0.1} min={3} max={60} format={(v) => `${v.toFixed(1)}%`} label="body fat" />
+
+      <div className="rounded-2xl bg-mist p-5">
+        <Stepper
+          value={kg}
+          onChange={(v) => {
+            touched.current = true;
+            setKg(v);
+          }}
+          step={0.1}
+          min={30}
+          max={250}
+          format={(v) => `${v.toFixed(1)} kg`}
+          label="weight"
+        />
+        {!existing && before && (
+          <p className="mt-3 text-center text-xs text-ink-faint">
+            Previous: {before.weight_kg} kg, {dayLabel(before.date).toLowerCase()}
+          </p>
         )}
       </div>
+
+      <Optional
+        label="Body fat"
+        value={fat}
+        onChange={(v) => {
+          touched.current = true;
+          setFat(v);
+        }}
+        suggest={lastFat}
+        step={0.1}
+        min={3}
+        max={60}
+        format={(v) => `${v.toFixed(1)}%`}
+      />
+      <Optional
+        label="Muscle mass"
+        value={muscle}
+        onChange={(v) => {
+          touched.current = true;
+          setMuscle(v);
+        }}
+        suggest={lastMuscle}
+        step={0.1}
+        min={15}
+        max={120}
+        format={(v) => `${v.toFixed(1)} kg`}
+      />
+
+      {existing?.source === 'garmin' && (
+        <p className="text-xs leading-relaxed text-ink-faint">
+          This one came from your scale. Saving keeps your numbers and marks it as edited by you, so the next sync leaves it alone.
+          Removing a recent one may bring it back on the next sync if it is still in intervals.icu; editing it is safer.
+        </p>
+      )}
+
       <PrimaryButton
         disabled={isPending}
         onClick={() => {
           tick(14);
-          mutate({ date, weight_kg: kg, body_fat_pct: fat }, { onSuccess: onDone });
+          mutate({ date, weight_kg: kg, body_fat_pct: fat, muscle_mass_kg: muscle }, { onSuccess: onDone });
         }}
       >
-        Save {dayLabel(date).toLowerCase()}'s weigh-in
+        {existing ? 'Save changes' : `Save ${dayLabel(date).toLowerCase()}'s weigh-in`}
       </PrimaryButton>
+
+      {existing && (
+        <button
+          className="block w-full py-2 text-center text-sm font-semibold text-alarm"
+          onClick={() => {
+            scheduleDelete({ id: `weigh-in-${date}`, message: `Removed ${dayLabel(date).toLowerCase()}'s weigh-in`, run: () => deleteNow(date) });
+            onDone();
+          }}
+        >
+          Remove this weigh-in
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Optional({
+  label,
+  value,
+  onChange,
+  suggest,
+  step,
+  min,
+  max,
+  format,
+}: {
+  label: string;
+  value: number | null;
+  onChange: (v: number | null) => void;
+  suggest: number;
+  step: number;
+  min: number;
+  max: number;
+  format: (v: number) => string;
+}) {
+  return (
+    <div className="rounded-2xl bg-mist p-5 space-y-3">
+      <div className="flex items-center justify-between">
+        <p className="eyebrow">{label} (optional)</p>
+        {value != null && (
+          <button className="text-xs font-semibold text-ink-faint" onClick={() => onChange(null)}>
+            Clear
+          </button>
+        )}
+      </div>
+      {value == null ? (
+        <button className="press w-full rounded-full bg-cloud py-3 text-sm font-semibold text-ink-soft" onClick={() => onChange(suggest)}>
+          Add {label.toLowerCase()}
+        </button>
+      ) : (
+        <Stepper value={value} onChange={(v) => onChange(v)} step={step} min={min} max={max} format={format} label={label.toLowerCase()} />
+      )}
     </div>
   );
 }

@@ -89,6 +89,12 @@ export async function handleDemoRequest<T>(path: string, method: string, body: u
   const mealId = matchId(pathname, '/api/meals');
   if (mealId && m === 'DELETE') return store.deleteMeal(mealId) as T;
 
+  const weighInDate = pathname.match(/^\/api\/body-weight\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+  if (weighInDate && m === 'DELETE') {
+    store.deleteBodyWeight(weighInDate);
+    return undefined as T;
+  }
+
   if (m === 'POST' && pathname === '/api/body-weight') {
     return store.logBodyWeight(body as { date: string; weight_kg: number; body_fat_pct?: number | null; muscle_mass_kg?: number | null }) as T;
   }

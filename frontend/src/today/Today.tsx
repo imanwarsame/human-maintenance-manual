@@ -112,6 +112,7 @@ function TodayDial({
         <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-fuel" />planned</li>
         <li className="flex items-center gap-1.5"><span className="h-1.5 w-4 rounded-full bg-effort" />session</li>
         <li className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-water" />water</li>
+        <li className="flex items-center gap-1.5"><span className="h-1.5 w-4 rounded-full bg-rest/25" />night, 21:00–06:00</li>
       </ul>
     </>
   );

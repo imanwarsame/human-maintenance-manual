@@ -190,3 +190,7 @@ export function setPlanContext(key: string, value: unknown): { key: string; valu
 export function getCoachingNote(type: 'today' | 'weekly') {
   return type === 'today' ? dataset.coachingNoteToday : dataset.coachingNoteWeekly;
 }
+
+export function deleteBodyWeight(date: string): void {
+  dataset.bodyWeight = dataset.bodyWeight.filter((e) => e.date !== date);
+}

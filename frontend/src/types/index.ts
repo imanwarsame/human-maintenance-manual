@@ -81,6 +81,10 @@ export interface Activity {
     moving_time?: number;
     best_efforts?: { name: string; elapsed_time: number; distance: number }[];
     start_date_local?: string;     // intervals.icu / Strava: when the session began
+    gap?: number | null;           // intervals.icu: grade-adjusted speed, m/s
+    average_heartrate?: number | null;
+    icu_hr_zone_times?: number[] | null; // intervals.icu: seconds in each HR zone, Z1 first
+    name?: string;
   } | null;
 }
 

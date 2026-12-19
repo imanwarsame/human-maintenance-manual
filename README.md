@@ -457,7 +457,7 @@ To automate this, create a Routine (a scheduled trigger that fires the prompt ab
 
 ## 10. MCP tools reference
 
-The backend exposes 40 tools to Claude across 13 modules (`backend/src/mcp/tools/`).
+The backend exposes 41 tools to Claude across 13 modules (`backend/src/mcp/tools/`).
 
 ### Summary
 | Tool | Description |
@@ -512,6 +512,7 @@ The backend exposes 40 tools to Claude across 13 modules (`backend/src/mcp/tools
 |------|-------------|
 | `get_body_composition` | Retrieve weight, body fat %, and muscle mass logs over a date range |
 | `log_body_composition` | Log or update body composition for a date |
+| `delete_body_composition` | Delete the weigh-in for a date |
 
 ### Health incidents (illness/injury)
 | Tool | Description |
