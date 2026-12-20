@@ -166,6 +166,7 @@ function computeReadiness(date: string, wellness: WellnessEntry[], idx: number):
       label: w.label,
       value,
       baseline_mean: Math.round(m * 10) / 10,
+      baseline_sd: Math.round(s * 100) / 100,
       baseline_n: series.length,
       z: Math.round(z * 100) / 100,
       sub_score,
