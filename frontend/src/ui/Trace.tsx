@@ -285,6 +285,16 @@ export function Bars({ data, hue, format, height = 80, reference, label }: Omit<
 }
 
 /** Where today sits against your usual range: a dot on a track with the band shaded. */
+export interface Tone {
+  dir: 'better' | 'worse';
+  strength: 'soft' | 'strong';
+}
+
+const TONE_DOT = {
+  better: { soft: 'bg-better/60', strong: 'bg-better' },
+  worse: { soft: 'bg-worse/60', strong: 'bg-worse' },
+} as const;
+
 export function Deviation({
   value,
   mean,
@@ -299,10 +309,11 @@ export function Deviation({
   invert?: boolean;
   hue?: Hue;
   /**
-   * Muted good/bad colouring, used only outside the usual band. With it, the
-   * stretch from the band's edge out to the dot is tinted too.
+   * Muted good/bad colouring. Soft: a lean inside the usual band, a lightly
+   * tinted dot. Strong: outside the band, a full dot plus a tint from the
+   * band's edge out to it.
    */
-  tone?: 'better' | 'worse' | null;
+  tone?: Tone | null;
 }) {
   const arrived = useArrived(250);
   const span = Math.max(sd * 3, Math.abs(value - mean) * 1.15, 1e-6);
@@ -316,12 +327,12 @@ export function Deviation({
         style={{ left: `${pos(mean - sd * (invert ? -1 : 1))}%`, right: `${100 - pos(mean + sd * (invert ? -1 : 1))}%` }}
       />
       <div className="absolute top-0 bottom-0 left-1/2 w-px bg-ink/20" />
-      {tone && outside && (() => {
+      {tone?.strength === 'strong' && outside && (() => {
         const edge = pos(value > mean ? mean + sd : mean - sd);
         const dot = Math.max(3, Math.min(97, pos(value)));
         return (
           <div
-            className={`absolute top-1/2 h-1 -translate-y-1/2 rounded-full transition-opacity duration-700 ${tone === 'better' ? 'bg-better/40' : 'bg-worse/40'} ${arrived ? 'opacity-100' : 'opacity-0'}`}
+            className={`absolute top-1/2 h-1 -translate-y-1/2 rounded-full transition-opacity duration-700 ${tone.dir === 'better' ? 'bg-better/40' : 'bg-worse/40'} ${arrived ? 'opacity-100' : 'opacity-0'}`}
             style={{ left: `${Math.min(edge, dot)}%`, width: `${Math.abs(dot - edge)}%` }}
           />
         );
@@ -329,10 +340,8 @@ export function Deviation({
       <span
         className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-cloud transition-[left] duration-700 ease-settle ${
           tone !== undefined
-            ? outside && tone
-              ? tone === 'better'
-                ? 'bg-better'
-                : 'bg-worse'
+            ? tone
+              ? TONE_DOT[tone.dir][tone.strength]
               : 'bg-ink-soft'
             : outside
               ? `bg-${hue === 'ink' ? 'sun' : hue}`
