@@ -31,6 +31,9 @@
     --effort: 216 64 118;
     --rest: 104 94 236;
     --alarm: 206 64 52;
+    /* Muted, for "better than usual" and "worse than usual". Never loud. */
+    --better: 96 150 118;
+    --worse: 190 116 92;
     color-scheme: light;
   }
   [data-sky='dawn'] {
@@ -68,6 +71,8 @@
     --effort: 255 111 156;
     --rest: 154 147 255;
     --alarm: 255 120 108;
+    --better: 132 192 156;
+    --worse: 226 150 124;
     color-scheme: dark;
   }
 

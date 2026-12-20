@@ -79,6 +79,8 @@ export interface ReadinessComponent {
   label: string;
   value: number;
   baseline_mean: number | null;
+  /** Spread of the baseline (1 SD), so a reading can be placed against it. */
+  baseline_sd: number | null;
   baseline_n: number | null;
   z: number | null;
   sub_score: number;
@@ -160,6 +162,7 @@ function computeReadinessForDate(
       label: cfg.label,
       value: todayValue,
       baseline_mean: round1(mean),
+      baseline_sd: round2(sd),
       baseline_n: values.length,
       z: round2(z),
       sub_score: round1(subScore),
@@ -180,6 +183,7 @@ function computeReadinessForDate(
       label: 'ACWR',
       value: acwrPoint.acwr,
       baseline_mean: null,
+      baseline_sd: null,
       baseline_n: acwrPoint.chronic_days_available,
       z: null,
       sub_score: round1(acwrSubScore),

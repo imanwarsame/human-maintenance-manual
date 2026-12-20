@@ -32,6 +32,8 @@ export default {
         effort: v('effort'),
         rest: v('rest'),
         alarm: v('alarm'),
+        better: v('better'),
+        worse: v('worse'),
       },
       fontFamily: {
         display: ['"Bricolage Grotesque Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],

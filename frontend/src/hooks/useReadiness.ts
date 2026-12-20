@@ -8,6 +8,7 @@ export interface ReadinessComponent {
   label: string;
   value: number;
   baseline_mean: number | null;
+  baseline_sd?: number | null;
   baseline_n: number | null;
   z: number | null;
   sub_score: number;
