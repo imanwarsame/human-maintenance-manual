@@ -420,7 +420,7 @@ function DayFooter({ date, meals, acts, filter }: { date: string; meals: MealPla
         </p>
         <p className="text-xs text-ink-faint">{future ? 'not yet' : 'tap to log'}</p>
       </button>
-      <Macros meals={meals} targets={fuel} future={future} training={isTrainingDay(acts)} />
+      <Macros meals={meals} targets={fuel} future={future} isToday={date === todayStr()} training={isTrainingDay(acts)} />
     </div>
   );
 }
@@ -432,72 +432,64 @@ const MACROS: { key: MacroKey; label: string }[] = [
   { key: 'fat_g', label: 'Fat' },
 ];
 
-// Protein, carbs and fat for the day against Claude's targets. The solid part
-// is what was eaten; the faint part beyond it is what's planned but not yet
-// ticked off. A future day shows only the plan. Going past the target just
-// carries on past the mark: information, not a failure.
+// Protein, carbs and fat for the day against Claude's targets. One number per
+// macro: what you ate (or, on a day still to come, what's planned). Going
+// over a target just runs past the mark: information, not a failure.
 function Macros({
   meals,
   targets,
   future,
+  isToday,
   training,
 }: {
   meals: MealPlan[];
   targets: FuelTargets;
   future: boolean;
+  isToday: boolean;
   training: boolean;
 }) {
-  const sum = (k: MacroKey, eatenOnly: boolean) =>
-    Math.round(meals.filter((m) => !eatenOnly || m.completion).reduce((s, m) => s + (m[k] ?? 0), 0));
-  const rows = MACROS.map(({ key, label }) => {
-    const eaten = future ? 0 : sum(key, true);
-    const planned = sum(key, false);
-    return { key, label, eaten, rest: Math.max(0, planned - eaten), target: targets[key] };
-  });
-  if (meals.length === 0 && rows.every((r) => r.target == null)) return null;
+  const counted = future ? meals : meals.filter((m) => m.completion);
+  const rows = MACROS.map(({ key, label }) => ({
+    key,
+    label,
+    value: Math.round(counted.reduce((s, m) => s + (m[key] ?? 0), 0)),
+    target: targets[key],
+  }));
+  const anyTarget = rows.some((r) => r.target != null);
+  if (meals.length === 0 && !anyTarget) return null;
 
   return (
     <div className="pebble col-span-2 p-4">
       <div className="flex items-baseline justify-between">
-        <p className="eyebrow">Macros</p>
-        <span className="text-[11px] text-ink-faint">
-          {training ? 'Training day' : 'Rest day'}
-          {rows.some((r) => r.target != null) ? ' targets' : ''}
-        </span>
+        <p className="eyebrow">{future ? 'Macros planned' : 'Macros eaten'}</p>
+        {anyTarget && <span className="text-[11px] text-ink-faint">{training ? 'training-day' : 'rest-day'} targets</span>}
       </div>
       <div className="mt-3 space-y-3">
         {rows.map((r) => {
-          const shown = future ? r.rest : r.eaten;
-          const scale = Math.max(r.target ?? 0, r.eaten + r.rest, 1);
-          const pct = (v: number) => `${(v / scale) * 100}%`;
+          const pct = r.target ? Math.min(100, (r.value / r.target) * 100) : 0;
+          const left = r.target != null ? r.target - r.value : null;
           return (
             <div key={r.key}>
               <div className="flex items-baseline justify-between text-sm">
                 <span className="font-medium">{r.label}</span>
-                <span className="num text-ink-soft">
-                  <span className="font-semibold text-ink">{shown}</span>
-                  {r.target != null && <span className="text-ink-faint"> / {r.target}</span>} g
-                  {!future && r.rest > 0 && <span className="text-ink-faint"> · +{r.rest} planned</span>}
-                  {future && <span className="text-ink-faint"> planned</span>}
+                <span className="num">
+                  <span className="font-semibold">{r.value}</span>
+                  <span className="text-ink-faint">{r.target != null ? ` / ${r.target} g` : ' g'}</span>
                 </span>
               </div>
-              <div className="relative mt-1.5 h-2 overflow-hidden rounded-full bg-ink/[.07]">
-                <div className="absolute inset-y-0 left-0 rounded-full bg-fuel transition-[width] duration-700 ease-settle" style={{ width: pct(r.eaten) }} />
-                <div
-                  className="absolute inset-y-0 rounded-full bg-fuel/30 transition-[left,width] duration-700 ease-settle"
-                  style={{ left: pct(r.eaten), width: pct(r.rest) }}
-                />
-                {r.target != null && (
-                  <div className="absolute inset-y-0 w-0.5 bg-ink/40" style={{ left: `calc(${pct(r.target)} - 1px)` }} title={`Target ${r.target} g`} />
-                )}
-              </div>
+              {r.target != null && (
+                <div className="relative mt-1.5 h-2 overflow-hidden rounded-full bg-ink/[.07]">
+                  <div className={`h-full rounded-full ${future ? 'bg-fuel/50' : 'bg-fuel'} transition-[width] duration-700 ease-settle`} style={{ width: `${pct}%` }} />
+                </div>
+              )}
+              {isToday && left != null && (
+                <p className="num mt-1 text-[11px] text-ink-faint">{left > 0 ? `${left} g to go` : left === 0 ? 'on target' : `${-left} g over`}</p>
+              )}
             </div>
           );
         })}
       </div>
-      {rows.every((r) => r.target == null) && (
-        <p className="mt-3 text-[11px] text-ink-faint">No macro targets yet. Claude can set them in plan context.</p>
-      )}
+      {!anyTarget && <p className="mt-3 text-[11px] text-ink-faint">No macro targets yet. Claude can set them in plan context.</p>}
     </div>
   );
 }
