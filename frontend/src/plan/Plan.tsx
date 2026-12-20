@@ -453,6 +453,8 @@ function Macros({
     key,
     label,
     value: Math.round(counted.reduce((s, m) => s + (m[key] ?? 0), 0)),
+    // Today only: what's still on the plan but not yet ticked off.
+    planned: isToday ? Math.round(meals.filter((m) => !m.completion).reduce((s, m) => s + (m[key] ?? 0), 0)) : 0,
     target: targets[key],
   }));
   const anyTarget = rows.some((r) => r.target != null);
@@ -468,6 +470,10 @@ function Macros({
         {rows.map((r) => {
           const pct = r.target ? Math.min(100, (r.value / r.target) * 100) : 0;
           const left = r.target != null ? r.target - r.value : null;
+          const note = [
+            left == null ? null : left > 0 ? `${left} g to go` : left === 0 ? 'on target' : `${-left} g over`,
+            r.planned > 0 ? `${r.planned} g still planned` : null,
+          ].filter(Boolean);
           return (
             <div key={r.key}>
               <div className="flex items-baseline justify-between text-sm">
@@ -482,9 +488,7 @@ function Macros({
                   <div className={`h-full rounded-full ${future ? 'bg-fuel/50' : 'bg-fuel'} transition-[width] duration-700 ease-settle`} style={{ width: `${pct}%` }} />
                 </div>
               )}
-              {isToday && left != null && (
-                <p className="num mt-1 text-[11px] text-ink-faint">{left > 0 ? `${left} g to go` : left === 0 ? 'on target' : `${-left} g over`}</p>
-              )}
+              {isToday && note.length > 0 && <p className="num mt-1 text-[11px] text-ink-faint">{note.join(', ')}</p>}
             </div>
           );
         })}
