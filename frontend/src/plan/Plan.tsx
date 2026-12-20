@@ -13,7 +13,7 @@ import { useActivitiesForDateRange } from '../hooks/useActivitiesForDateRange.ts
 import { useHydrationForDate } from '../hooks/useHydration.ts';
 import { useMarkMealEaten } from '../hooks/useToday.ts';
 import { useDismissPlannedActivity } from '../hooks/useActivities.ts';
-import { useFuelTargets, useWaterTarget, isTrainingDay } from '../lib/targets.ts';
+import { useFuelTargets, useWaterTarget, isTrainingDay, type FuelTargets } from '../lib/targets.ts';
 import { addDays, atTime, clock, dayLabel, minutesOfDay, parseDate, todayStr, weekOf } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
 import { usePrevious } from '../lib/motion.tsx';
@@ -420,6 +420,80 @@ function DayFooter({ date, meals, acts, filter }: { date: string; meals: MealPla
         </p>
         <p className="text-xs text-ink-faint">{future ? 'not yet' : 'tap to log'}</p>
       </button>
+      <Macros meals={meals} targets={fuel} future={future} isToday={date === todayStr()} training={isTrainingDay(acts)} />
+    </div>
+  );
+}
+
+type MacroKey = 'protein_g' | 'carbs_g' | 'fat_g';
+const MACROS: { key: MacroKey; label: string }[] = [
+  { key: 'protein_g', label: 'Protein' },
+  { key: 'carbs_g', label: 'Carbs' },
+  { key: 'fat_g', label: 'Fat' },
+];
+
+// Protein, carbs and fat for the day against Claude's targets. One number per
+// macro: what you ate (or, on a day still to come, what's planned). Going
+// over a target just runs past the mark: information, not a failure.
+function Macros({
+  meals,
+  targets,
+  future,
+  isToday,
+  training,
+}: {
+  meals: MealPlan[];
+  targets: FuelTargets;
+  future: boolean;
+  isToday: boolean;
+  training: boolean;
+}) {
+  const counted = future ? meals : meals.filter((m) => m.completion);
+  const rows = MACROS.map(({ key, label }) => ({
+    key,
+    label,
+    value: Math.round(counted.reduce((s, m) => s + (m[key] ?? 0), 0)),
+    // Today only: what's still on the plan but not yet ticked off.
+    planned: isToday ? Math.round(meals.filter((m) => !m.completion).reduce((s, m) => s + (m[key] ?? 0), 0)) : 0,
+    target: targets[key],
+  }));
+  const anyTarget = rows.some((r) => r.target != null);
+  if (meals.length === 0 && !anyTarget) return null;
+
+  return (
+    <div className="pebble col-span-2 p-4">
+      <div className="flex items-baseline justify-between">
+        <p className="eyebrow">{future ? 'Macros planned' : 'Macros eaten'}</p>
+        {anyTarget && <span className="text-[11px] text-ink-faint">{training ? 'training-day' : 'rest-day'} targets</span>}
+      </div>
+      <div className="mt-3 space-y-3">
+        {rows.map((r) => {
+          const pct = r.target ? Math.min(100, (r.value / r.target) * 100) : 0;
+          const left = r.target != null ? r.target - r.value : null;
+          const note = [
+            left == null ? null : left > 0 ? `${left} g to go` : left === 0 ? 'on target' : `${-left} g over`,
+            r.planned > 0 ? `${r.planned} g still planned` : null,
+          ].filter(Boolean);
+          return (
+            <div key={r.key}>
+              <div className="flex items-baseline justify-between text-sm">
+                <span className="font-medium">{r.label}</span>
+                <span className="num">
+                  <span className="font-semibold">{r.value}</span>
+                  <span className="text-ink-faint">{r.target != null ? ` / ${r.target} g` : ' g'}</span>
+                </span>
+              </div>
+              {r.target != null && (
+                <div className="relative mt-1.5 h-2 overflow-hidden rounded-full bg-ink/[.07]">
+                  <div className={`h-full rounded-full ${future ? 'bg-fuel/50' : 'bg-fuel'} transition-[width] duration-700 ease-settle`} style={{ width: `${pct}%` }} />
+                </div>
+              )}
+              {isToday && note.length > 0 && <p className="num mt-1 text-[11px] text-ink-faint">{note.join(', ')}</p>}
+            </div>
+          );
+        })}
+      </div>
+      {!anyTarget && <p className="mt-3 text-[11px] text-ink-faint">No macro targets yet. Claude can set them in plan context.</p>}
     </div>
   );
 }
