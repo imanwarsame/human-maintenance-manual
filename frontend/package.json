@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview",
-    "start": "npx serve -s dist -l $PORT"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",
