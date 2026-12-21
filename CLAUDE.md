@@ -21,7 +21,11 @@ npm run build:backend  # tsc → dist/
 No lint or test scripts are configured.
 
 ### Deployment
-Frontend is on **Cloudflare Workers** (auto-deploys from `main`). Backend is on **Render** and must be **manually deployed** after merging. Whenever a change touches `backend/`, remind the user to run Manual Deploy → Deploy latest commit in Render.
+Both services run on **Railway**, in one project, and auto-deploy from `main` — nothing needs triggering by hand after merging. Watch patterns mean a change under `backend/` only rebuilds the backend, and a change under `frontend/` only rebuilds the frontend. See the README's Deploying section for the full settings.
+
+- **Backend** builds from the repository root (`npm run build:backend`, start `npm run start --workspace=backend`, healthcheck `/health`). It needs a persistent process, so it can't be serverless or sleep.
+- **Frontend** is a static site: Railway's root directory is `/frontend`, the build command is `npm run build`, and there is **no start command and no healthcheck**. Do **not** add a `start` script to `frontend/package.json`: Railway uses it as the start command, which turns the static site back into a running Node container that is billed for its memory.
+- Because the frontend builds from `frontend/`, it can't see the root `package-lock.json`; its dependencies resolve from `frontend/package.json` alone.
 
 ## Architecture
 
