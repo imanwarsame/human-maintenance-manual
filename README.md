@@ -181,7 +181,7 @@ The frontend and backend deploy as two services built from the same repository. 
 >
 > Railway shows a deploy as failed, and keeps serving the previous one, if the build fails or the healthcheck doesn't pass.
 >
-> The frontend is a Railway **static website**: when a build produces static files and the service has no start command, Railway serves the output from its CDN with no container running, so it costs nothing. The backend needs a running process, so it is billed for the memory it uses.
+> The frontend is a **static site**: the build produces plain files and the service has no start command, so Railway serves them with a small Caddy web server (about 70 MB of memory, compared with about 200 MB when the frontend ran `serve` under `npm`). Railway can go one step further and serve a static site from its CDN with no container at all, which is free. For an existing service that is a manual switch: open the frontend service in the Railway dashboard and use the **Switch to Website** banner at the top of the Deployments tab, if it is shown. The backend needs a running process, so it is billed for the memory it uses.
 
 ### Backend
 
@@ -196,9 +196,9 @@ Run **one** backend at a time. The reminder jobs and Garmin polling run inside t
 
 ### Frontend
 
-Any static host works — the frontend builds to a static bundle (`frontend/dist`) with no server-side code. Don't give the service a start command on Railway, or it will be run as a container and billed for its memory.
+Any static host works — the frontend builds to a static bundle (`frontend/dist`) with no server-side code. Don't give the service a start command on Railway, or it is run as an ordinary service and billed for the memory it uses.
 
-1. Create a service from the repo. On Railway, set the service's **Root Directory** to `/frontend`, the build command to `npm run build`, and leave the start command and healthcheck empty. Railway then detects the output as a static site. Routing is client-side, so the **Fallback file** setting must be `index.html` (Railway detects this for Vite automatically); check that a direct visit to a route such as `/hydration` loads the app.
+1. Create a service from the repo. On Railway, set the service's **Root Directory** to `/frontend`, the build command to `npm run build`, and leave the start command and healthcheck empty. Railway then detects the output as a static site and serves it with Caddy. Routing is client-side, so the **Fallback file** setting must be `index.html` (Railway detects this for Vite automatically); check that a direct visit to a route such as `/hydration` loads the app.
 2. Add the frontend environment variables. Point `VITE_API_URL` at the backend URL. On Railway this can be a reference to the backend service's public domain.
 3. Attach your custom domain if you have one. With a DNS provider such as GoDaddy that means adding the CNAME and TXT verification records the host shows you; the certificate is issued automatically once DNS resolves.
 4. Set `FRONTEND_URL` on the backend to the frontend URL (the backend allows exactly one CORS origin).
