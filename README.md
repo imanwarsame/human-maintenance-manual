@@ -170,16 +170,18 @@ Open `http://localhost:5173`, enter your email, and check your inbox for the mag
 
 ## 4. Deploying
 
-The frontend and backend deploy as two services built from the same repository. The repo is an npm workspaces monorepo with one lockfile at the root, so both services build from the **repository root** (not from a subdirectory) and select their workspace with a script.
+The frontend and backend deploy as two services built from the same repository. The repo is an npm workspaces monorepo with one lockfile at the root. The backend builds from the **repository root** and selects its workspace with a script. The frontend builds from its own `frontend/` directory (see [Frontend](#frontend)).
 
 > **Current hosting: both services run on Railway, in one project.** Each is connected to the `main` branch of the GitHub repo, so a merge to `main` redeploys it automatically — nothing to trigger by hand. A watch pattern on each service means a backend-only change doesn't rebuild the frontend, and vice versa.
 >
-> | Service | Build command | Start command | Watch patterns | Healthcheck |
-> |---|---|---|---|---|
-> | `backend` | `npm run build:backend` | `npm run start --workspace=backend` | `backend/**`, `package.json`, `package-lock.json` | `/health` |
-> | `frontend` | `npm run build:frontend` | `npm run start --workspace=frontend` | `frontend/**`, `package.json`, `package-lock.json` | `/` |
+> | Service | Root directory | Build command | Start command | Watch patterns | Healthcheck |
+> |---|---|---|---|---|---|
+> | `backend` | repository root | `npm run build:backend` | `npm run start --workspace=backend` | `backend/**`, `package.json`, `package-lock.json` | `/health` |
+> | `frontend` | `/frontend` | `npm run build` | none (static site) | `frontend/**`, `package.json`, `package-lock.json` | none |
 >
 > Railway shows a deploy as failed, and keeps serving the previous one, if the build fails or the healthcheck doesn't pass.
+>
+> The frontend is a **static site**: the build produces plain files and the service has no start command, so Railway serves them with a small Caddy web server (about 70 MB of memory, compared with about 200 MB when the frontend ran `serve` under `npm`). Railway can go one step further and serve a static site from its CDN with no container at all, which is free. For an existing service that is a manual switch: open the frontend service in the Railway dashboard and use the **Switch to Website** banner at the top of the Deployments tab, if it is shown. The backend needs a running process, so it is billed for the memory it uses.
 
 ### Backend
 
@@ -194,13 +196,17 @@ Run **one** backend at a time. The reminder jobs and Garmin polling run inside t
 
 ### Frontend
 
-Any static host works — the frontend builds to a static bundle (`frontend/dist`). The start script serves it with `serve` in single-page-app mode.
+Any static host works — the frontend builds to a static bundle (`frontend/dist`) with no server-side code. Don't give the service a start command on Railway, or it is run as an ordinary service and billed for the memory it uses.
 
-1. Create a service from the repo, with the build and start commands above.
+1. Create a service from the repo. On Railway, set the service's **Root Directory** to `/frontend`, the build command to `npm run build`, and leave the start command and healthcheck empty. Railway then detects the output as a static site and serves it with Caddy. Routing is client-side, so the **Fallback file** setting must be `index.html` (Railway detects this for Vite automatically); check that a direct visit to a route such as `/hydration` loads the app.
 2. Add the frontend environment variables. Point `VITE_API_URL` at the backend URL. On Railway this can be a reference to the backend service's public domain.
 3. Attach your custom domain if you have one. With a DNS provider such as GoDaddy that means adding the CNAME and TXT verification records the host shows you; the certificate is issued automatically once DNS resolves.
 4. Set `FRONTEND_URL` on the backend to the frontend URL (the backend allows exactly one CORS origin).
 5. Update Supabase's Site URL and Redirect URLs to the frontend URL (see [Auth setup](#auth-setup)).
+
+Because the frontend builds from `frontend/`, the build can't see the root `package-lock.json`, so its dependencies are installed from `frontend/package.json` alone and can differ slightly from what you run locally. If that ever causes a build problem, pin the versions in `frontend/package.json` or add a lockfile inside `frontend/`.
+
+`frontend/package.json` deliberately has **no `start` script**. Railway uses a `start` script as the service's start command, which turns the static site into a running container that is billed for its memory. To preview the production build locally, use `npm run preview --workspace=frontend`; on a host that needs a long-running process, serve `frontend/dist` with any static file server in single-page-app mode (for example `npx serve -s dist`).
 
 Push notification subscriptions belong to a site address. If you move the frontend to a new domain, re-enable notifications on the new one (and reinstall the PWA if you had added it to a home screen).
 
