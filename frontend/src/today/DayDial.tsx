@@ -3,6 +3,7 @@ import type { Activity, HydrationLog, MealPlan } from '../types/index.ts';
 import { minutesOfDay, clock } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
 import { buzz, easeInOutCubic, reducedMotion, useTween } from '../lib/motion.tsx';
+import WaterGlass from './WaterGlass.tsx';
 
 // The Day Dial. One turn is one day, laid out like the sun's path: midnight at
 // the bottom, 06:00 on the left, noon at the top, 18:00 on the right. The sun
@@ -17,15 +18,15 @@ import { buzz, easeInOutCubic, reducedMotion, useTween } from '../lib/motion.tsx
 // Motion: the first time it appears in a session the sun replays the day so
 // far, from midnight to now, and each thing on the ring pops in as the sun
 // passes it (the moon takes over through the night). Any water that arrives
-// falls into the glass as a drop and splashes; reaching the day's target
-// sends a ring of light out from the glass.
+// falls into the glass as a drop and splashes (see WaterGlass); reaching the
+// day's target sends a ring of light out from the glass, which keeps a glow.
 
 const SIZE = 320;
 const C = SIZE / 2;
 const R = 122; // main ring
 const R_SESSION = 141;
 const R_WATER = 103;
-const R_GLASS = 74;
+const R_GLASS = 80;
 
 // Planned meals have no clock time; show them hollow at a typical hour, and
 // say so in their label.
@@ -96,11 +97,6 @@ function startOf(a: Activity): string | null {
   return a.raw_json?.start_date_local ?? null;
 }
 
-interface Splash {
-  id: number;
-  fall: number;
-}
-
 export default function DayDial({
   meals,
   activities,
@@ -113,7 +109,7 @@ export default function DayDial({
   onOpenActivity,
   live = true,
 }: Props) {
-  const clip = useId();
+  const halo = useId();
   const now = useNow();
   const [ripples, setRipples] = useState<number[]>([]);
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -148,31 +144,20 @@ export default function DayDial({
     return Math.round(d);
   }
 
-  // --- Water: level and number glide; arrivals fall in as drops -------------
+  // --- Water: the number glides; WaterGlass moves the water itself ----------
   const fill = Math.min(1, waterMl / Math.max(1, targetMl));
-  const shownFill = useTween(fill, { from: 0, duration: 1300, delay: 300 });
   const shownMl = useTween(waterMl, { from: 0, duration: 1100, delay: 300 });
-  const level = C + R_GLASS - shownFill * R_GLASS * 2;
-  const surface = C + R_GLASS - fill * R_GLASS * 2;
 
-  const [splashes, setSplashes] = useState<Splash[]>([]);
-  const [slosh, setSlosh] = useState(0);
   const [celebrate, setCelebrate] = useState(0);
   const lastMl = useRef(waterMl);
   useEffect(() => {
     const before = lastMl.current;
     lastMl.current = waterMl;
-    if (waterMl <= before || reducedMotion()) return;
-    const id = Date.now();
-    setSplashes((s) => [...s, { id, fall: Math.max(12, surface + 6 - (C - R_GLASS + 10)) }]);
-    setSlosh(id);
-    const t = setTimeout(() => setSplashes((s) => s.filter((x) => x.id !== id)), 1200);
-    if (before < targetMl && waterMl >= targetMl) {
-      setCelebrate(id);
-      setTimeout(() => buzz([14, 70, 14, 70, 32]), 450);
-    }
+    if (reducedMotion() || before >= targetMl || waterMl < targetMl) return;
+    setCelebrate(Date.now());
+    const t = setTimeout(() => buzz([14, 70, 14, 70, 32]), 450);
     return () => clearTimeout(t);
-    // Only arrivals matter: surface and targetMl are read at that moment.
+    // Only arrivals matter: targetMl is read at that moment.
   }, [waterMl]);
   const celebrating = celebrate > 0 && Date.now() - celebrate < 4200;
   useEffect(() => {
@@ -232,10 +217,16 @@ export default function DayDial({
     <div className="relative mx-auto aspect-square w-full max-w-[22rem] select-none">
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-full w-full overflow-visible" role="group" aria-label={live ? 'Your day so far' : 'That day'}>
         <defs>
-          <clipPath id={clip}>
-            <circle cx={C} cy={C} r={R_GLASS} />
-          </clipPath>
+          <radialGradient id={halo}>
+            <stop offset="0.72" stopColor="rgb(var(--water))" stopOpacity="0.5" />
+            <stop offset="1" stopColor="rgb(var(--water))" stopOpacity="0" />
+          </radialGradient>
         </defs>
+
+        {/* The glow round the glass gathers as it fills, and breathes once full */}
+        <g style={{ opacity: fill >= 1 ? 1 : fill * 0.45, transition: 'opacity 1200ms ease 400ms' }}>
+          <circle cx={C} cy={C} r={R_GLASS + 28} fill={`url(#${halo})`} className={fill >= 1 ? 'animate-halo' : ''} style={CENTRE} />
+        </g>
 
         {/* Night: a fixed 23:00 to 07:00 marker with a few stars in it. It is
             not your sleep: synced wellness gives sleep length, not bed and
@@ -422,51 +413,14 @@ export default function DayDial({
           </g>
         )}
 
-        {/* The glass */}
-        <circle cx={C} cy={C} r={R_GLASS + 6} className="fill-cloud" />
-        <circle cx={C} cy={C} r={R_GLASS} className="fill-water/[.07]" />
-        <g clipPath={`url(#${clip})`}>
-          <g style={{ transform: `translateY(${level - C - R_GLASS}px)` }}>
-            <g key={slosh} className={slosh ? 'animate-slosh' : ''} style={{ animationDelay: '430ms' }}>
-              <g className="animate-sway-slow">
-                <path d={wave(C + R_GLASS + 6, 5)} className="fill-water/30" />
-              </g>
-              <g className="animate-sway">
-                <path d={wave(C + R_GLASS + 10, 4)} className="fill-water/60" />
-              </g>
-            </g>
-          </g>
-          {splashes.map(({ id, fall }) => (
-            <g key={id} aria-hidden="true">
-              <g className="animate-drop" style={{ ...CENTRE, '--fall': `${fall}px` } as React.CSSProperties}>
-                <path d={teardrop(C, C - R_GLASS + 10, 6)} className="fill-water" />
-              </g>
-              {[-14, -7, 0, 8, 15].map((sx, k) => (
-                <circle
-                  key={k}
-                  cx={C}
-                  cy={surface + 6}
-                  r={k % 2 ? 1.8 : 2.4}
-                  className="fill-water animate-spray"
-                  style={
-                    {
-                      '--sx': `${sx}px`,
-                      '--sy': `${-14 - ((k * 7) % 12)}px`,
-                      animationDelay: '440ms',
-                    } as React.CSSProperties
-                  }
-                />
-              ))}
-            </g>
-          ))}
-        </g>
-        <circle cx={C} cy={C} r={R_GLASS} className="fill-none stroke-water/25" strokeWidth={1.5} />
+        {/* The rim the glass sits in; the glass itself is the button below */}
+        <circle cx={C} cy={C} r={R_GLASS + 4} className="fill-cloud" />
       </svg>
 
-      {/* Tap target and readout over the glass */}
+      {/* The glass: water, readout and tap target in one */}
       <button
         data-no-day-swipe
-        className="absolute left-1/2 top-1/2 grid h-[46%] w-[46%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-sun active:scale-[.97] transition-transform"
+        className="absolute left-1/2 top-1/2 h-1/2 w-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-sun active:scale-[.97] transition-transform"
         onPointerDown={pressStart}
         onPointerUp={pressEnd}
         onPointerLeave={() => hold.current && clearTimeout(hold.current)}
@@ -480,16 +434,24 @@ export default function DayDial({
             onAnimationEnd={() => setRipples((r) => r.filter((x) => x !== id))}
           />
         ))}
-        <span className="pointer-events-none flex flex-col items-center">
-          <span className="num font-display text-[2.6rem] font-semibold leading-none">
-            {(shownMl / 1000).toFixed(1)}
-            <span className="ml-0.5 text-lg font-medium text-ink-soft">L</span>
-          </span>
-          <span key={celebrating ? 'done' : 'of'} className="mt-1 text-xs text-ink-soft animate-appear">
-            {celebrating ? `that's your ${(targetMl / 1000).toFixed(1)} L` : `of ${(targetMl / 1000).toFixed(1)} L water`}
-          </span>
-          <span className="mt-2 rounded-full bg-water/15 px-2 py-0.5 text-[11px] font-semibold text-water">{live ? 'tap +300' : 'tap to add'}</span>
-        </span>
+        <WaterGlass
+          fill={fill}
+          ml={waterMl}
+          readout={(submerged) => (
+            <span className={`flex flex-col items-center ${submerged ? 'text-white' : 'text-ink'}`}>
+              <span className="num font-display text-[2.75rem] font-semibold leading-none">
+                {(shownMl / 1000).toFixed(1)}
+                <span className="ml-0.5 text-lg font-medium">L</span>
+              </span>
+              <span key={celebrating ? 'done' : 'of'} className={`mt-1 text-xs font-medium animate-appear ${submerged ? '' : 'text-ink-soft'}`}>
+                {celebrating ? `that's your ${(targetMl / 1000).toFixed(1)} L` : `of ${(targetMl / 1000).toFixed(1)} L water`}
+              </span>
+              <span className={`mt-2 rounded-full px-2 py-0.5 text-[11px] font-semibold ${submerged ? 'bg-black/15' : 'bg-water/15 text-water'}`}>
+                {live ? 'tap +300' : 'tap to add'}
+              </span>
+            </span>
+          )}
+        />
       </button>
     </div>
   );
@@ -501,28 +463,4 @@ function easeInvert(f: number): number {
   if (f <= 0) return 0;
   if (f >= 1) return 1;
   return f < 0.5 ? Math.cbrt(f / 4) : 1 - Math.cbrt((1 - f) / 4);
-}
-
-/** A drop pointing up, centred on (x, y). */
-function teardrop(x: number, y: number, r: number): string {
-  return `M${x},${y - r * 1.6} C${x + r * 0.9},${y - r * 0.4} ${x + r},${y + r * 0.2} ${x},${y + r} C${x - r},${y + r * 0.2} ${x - r * 0.9},${y - r * 0.4} ${x},${y - r * 1.6} Z`;
-}
-
-/**
- * A sine band 640 units wide (twice the dial) whose crest line sits at y=top.
- * It has a 160-unit period, and the sway animation slides it by exactly
- * one period (160 units), so the loop is seamless.
- */
-function wave(top: number, amp: number): string {
-  const width = SIZE * 2;
-  const period = SIZE / 2;
-  const steps = 96;
-  let d = `M0,${top}`;
-  for (let i = 0; i <= steps; i++) {
-    const x = (i / steps) * width;
-    const y = top + Math.sin((x / period) * Math.PI * 2) * amp;
-    d += ` L${x.toFixed(1)},${y.toFixed(1)}`;
-  }
-  d += ` L${width},${top + 400} L0,${top + 400} Z`;
-  return d;
 }

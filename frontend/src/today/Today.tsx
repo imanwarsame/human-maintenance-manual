@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '../shell/Shell.tsx';
@@ -183,13 +183,14 @@ function TodayDial({
   const removedMl = today.hydration.logs.reduce((s, w) => s + (isPendingDelete(w.id) ? w.amount_ml : 0), 0);
   // Taps land instantly; the server catches up behind them.
   const [extra, setExtra] = useState(0);
-  const settled = useRef(today.hydration.total_ml);
-  useEffect(() => {
-    if (today.hydration.total_ml !== settled.current) {
-      settled.current = today.hydration.total_ml;
-      setExtra(0);
-    }
-  }, [today.hydration.total_ml]);
+  const [settled, setSettled] = useState(today.hydration.total_ml);
+  if (today.hydration.total_ml !== settled) {
+    // Hand over during render, not in an effect: otherwise the glass is counted
+    // twice for a frame, which pours a second drop and can celebrate too early.
+    const landed = Math.max(0, today.hydration.total_ml - settled);
+    setSettled(today.hydration.total_ml);
+    setExtra((e) => Math.max(0, e - landed));
+  }
 
   return (
     <>
