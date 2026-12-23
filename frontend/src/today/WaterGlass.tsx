@@ -1,30 +1,31 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { reducedMotion } from '../lib/motion.tsx';
+import { watchTilt, type Tilt } from '../lib/tilt.ts';
 
-// The glass at the centre of the Day Dial, drawn on a canvas as a small liquid
-// simulation. The surface is a row of springs joined to their neighbours, so a
-// drop landing (or a finger) sends real waves out to the rim and back. Under it
-// are light shafts and bubbles; over it, the shine of the glass.
+// The glass at the centre of the Day Dial: one flat colour with a live surface.
+// The surface is a row of springs joined to their neighbours, so a drop landing
+// or a finger sends real waves to the rim and back.
 //
-// The readout is rendered twice: dark, and white in a layer that is clipped to
-// the water every frame, so the figures change colour exactly at the waterline.
+// Tilting the phone keeps the water level with the world. Because the glass is
+// round, the whole simulation runs upright in its own frame, and that frame is
+// simply turned: it swings after "up" like a heavy pendulum, which is the slosh.
+// Shaking kicks the frame and the springs, and throws spray off the surface.
+//
+// The readout is rendered twice: in ink, and in white in a layer clipped to the
+// water every frame, so the figures change colour exactly at the waterline.
 
-// Units: the glass has radius 80 and its middle is (0, 0).
+// Units: the glass has radius 80 and its middle is (0, 0), y pointing down.
 const R = 80;
-const COLS = 65;
+const COLS = 41;
 const DX = (R * 2) / (COLS - 1);
 const STEP = 1 / 120;
-const GRAVITY = 520;
-/** How far above the rim the resting surface goes when full, so no wave trough shows. */
-const OVERFILL = 9;
+const GRAVITY = 560;
+/** How far past the rim the resting surface goes when full, so no trough shows. */
+const OVERFILL = 14;
+const MAX_WAVE = 30;
+/** A jolt has to be this strong (in g) to count as a shake rather than a wobble. */
+const SHAKE = 0.35;
 
-type Rgb = string; // "r g b", from the CSS variables
-interface Palette {
-  lit: Rgb;
-  mid: Rgb;
-  deep: Rgb;
-  drop: Rgb;
-}
 interface Drop {
   x: number;
   y: number;
@@ -34,32 +35,16 @@ interface Spray extends Drop {
   vx: number;
   r: number;
 }
-interface Bubble {
-  x: number;
-  y: number;
-  r: number;
-  phase: number;
-  speed: number;
-}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const between = (a: number, b: number) => a + Math.random() * (b - a);
-const rgba = (c: Rgb, a: number) => `rgb(${c} / ${a})`;
 
 function levelFor(fill: number): number {
   // The last few per cent rise past the rim: a full glass is full to the brim.
-  const brim = clamp((fill - 0.96) / 0.04, 0, 1);
-  return R - fill * R * 2 - brim * OVERFILL;
+  return R - fill * R * 2 - clamp((fill - 0.96) / 0.04, 0, 1) * OVERFILL;
 }
 
-function readPalette(): Palette {
-  const css = getComputedStyle(document.documentElement);
-  const read = (name: string) => css.getPropertyValue(name).trim();
-  return { lit: read('--water-lit'), mid: read('--water-mid'), deep: read('--water-deep'), drop: read('--water') };
-}
-
-class Liquid {
-  palette = readPalette();
+class Water {
   private h = new Float32Array(COLS);
   private v = new Float32Array(COLS);
   private level = levelFor(0);
@@ -69,7 +54,10 @@ class Liquid {
   private carry = 0;
   private drops: Drop[] = [];
   private spray: Spray[] = [];
-  private bubbles: Bubble[] = [];
+  /** Turn of the water's frame, clockwise in radians, and where it is heading. */
+  private angle = 0;
+  private angleV = 0;
+  private up: Tilt = { x: 0, y: 1 };
 
   /** Jump straight to a level, with a still surface (reduced motion). */
   rest(fill: number) {
@@ -82,45 +70,57 @@ class Liquid {
   }
 
   /** Let a drop fall; the level follows once it lands. */
-  pour(x = between(-14, 14)) {
-    this.drops.push({ x, y: -R - 6, v: 60 });
+  pour() {
+    this.drops.push({ x: between(-14, 14), y: -R - 6, v: 40 });
   }
 
   get pouring() {
     return this.drops.length > 0;
   }
 
-  /** Push the surface down (positive) around x. */
-  poke(x: number, force: number) {
+  /** Touch the glass at a point on screen. */
+  touch(x: number, y: number) {
+    this.poke(x * Math.cos(this.angle) + y * Math.sin(this.angle), 80);
+  }
+
+  private poke(x: number, force: number) {
     for (let i = 0; i < COLS; i++) {
-      const d = (i * DX - R - x) / 9;
+      const d = (i * DX - R - x) / 14;
       this.v[i] += force * Math.exp(-d * d);
     }
   }
 
-  fizz(count: number, x = 0, spread = R * 0.7, y?: number) {
-    for (let i = 0; i < count && this.bubbles.length < 70; i++) {
-      const bx = clamp(x + between(-spread, spread), -R * 0.8, R * 0.8);
-      const floor = Math.sqrt(R * R - bx * bx);
-      this.bubbles.push({
-        x: bx,
-        y: y === undefined ? between(floor * 0.4, floor) : y + between(0, 26),
-        r: between(0.8, 3.2),
-        phase: between(0, 6.3),
-        speed: between(0.75, 1.25),
-      });
+  /** A reading from the accelerometer. */
+  sense(now: Tilt) {
+    const jx = now.x - this.up.x;
+    const jy = now.y - this.up.y;
+    // Smooth out the hand's tremor; what is left over is movement.
+    this.up = { x: this.up.x + jx * 0.18, y: this.up.y + jy * 0.18 };
+    const jolt = Math.hypot(jx, jy);
+    if (jolt < SHAKE) return;
+
+    // Into the water's own frame: across the surface, and along up.
+    const cos = Math.cos(this.angle);
+    const sin = Math.sin(this.angle);
+    const across = clamp(jx * cos - jy * sin, -2.5, 2.5);
+    const along = clamp(jx * sin + jy * cos, -2.5, 2.5);
+    this.angleV = clamp(this.angleV + across * 1.1, -9, 9);
+    for (let i = 0; i < COLS; i++) {
+      const x = (i * DX - R) / R;
+      this.v[i] += across * -38 * Math.sin((x * Math.PI) / 2) + along * 34 * Math.cos(x * Math.PI * 1.5);
+    }
+    if (jolt < SHAKE * 2.4) return;
+    const count = Math.min(5, Math.round(jolt * 2));
+    for (let i = 0; i < count && this.spray.length < 24; i++) {
+      const x = between(-R * 0.7, R * 0.7);
+      this.spray.push({ x, y: this.surface(x) - 2, vx: across * 45 + between(-40, 40), v: -between(90, 150 + jolt * 45), r: between(1.6, 4.2) });
     }
   }
 
-  surface(x: number): number {
+  private surface(x: number): number {
     const f = clamp((x + R) / DX, 0, COLS - 1.001);
     const i = Math.floor(f);
-    const wave = this.h[i] + (this.h[i + 1] - this.h[i]) * (f - i);
-    return this.level + wave + Math.sin(x * 0.045 + this.t * 1.5) * 2.4 + Math.sin(x * 0.083 - this.t * 2.1) * 1.1;
-  }
-
-  private backSurface(x: number): number {
-    return this.level - 2 + (this.surface(-x) - this.level) * 0.7 + Math.sin(x * 0.036 - this.t * 1.1) * 3;
+    return this.level + this.h[i] + (this.h[i + 1] - this.h[i]) * (f - i) + Math.sin(x * 0.04 + this.t * 1.2) * 3.5;
   }
 
   advance(dt: number) {
@@ -135,202 +135,94 @@ class Liquid {
     const { h, v } = this;
     this.t += STEP;
 
-    // Level: a critically damped spring, so it swells up without bouncing.
-    const w = 4.2;
-    this.levelV += (w * w * (this.target - this.level) - 2 * w * this.levelV) * STEP;
+    // Level: critically damped, so it swells up without bouncing.
+    this.levelV += (16 * (this.target - this.level) - 8 * this.levelV) * STEP;
     this.level += this.levelV * STEP;
-    // Rising water is restless.
-    if (this.levelV < -12) {
-      this.poke(between(-R, R), between(-1, 1) * Math.min(26, -this.levelV * 0.3));
-      if (Math.random() < 0.12) this.fizz(1);
-    }
 
+    // Swing towards level. Lying flat there is no "up" across the screen, so the
+    // pull fades out and the water stays where it was.
+    const pull = clamp((Math.hypot(this.up.x, this.up.y) - 0.12) / 0.3, 0, 1);
+    const off = Math.atan2(this.up.x, this.up.y) - this.angle;
+    const away = Math.atan2(Math.sin(off), Math.cos(off)); // the short way round
+    const swing = (55 * pull * away - 3.4 * this.angleV) * STEP;
+    this.angleV += swing;
+    this.angle += this.angleV * STEP;
+    // Water lags behind a turning glass, piling up at one side.
+    for (let i = 0; i < COLS; i++) v[i] += ((i * DX - R) / R) * swing * 14;
+
+    let mean = 0;
     for (let i = 0; i < COLS; i++) {
       const l = h[i ? i - 1 : 0];
       const r = h[i < COLS - 1 ? i + 1 : i];
-      v[i] += (3200 * (l + r - 2 * h[i]) - 26 * h[i] - 1.9 * v[i]) * STEP;
+      v[i] += (700 * (l + r - 2 * h[i]) - 30 * h[i] - 3 * v[i]) * STEP;
     }
-    for (let i = 0; i < COLS; i++) h[i] = clamp(h[i] + v[i] * STEP, -24, 24);
+    for (let i = 0; i < COLS; i++) {
+      h[i] = clamp(h[i] + v[i] * STEP, -MAX_WAVE, MAX_WAVE);
+      mean += h[i] / COLS;
+    }
+    // Waves move water about; they never add or remove any.
+    for (let i = 0; i < COLS; i++) h[i] -= mean * 0.2;
 
     this.drops = this.drops.filter((d) => {
       d.v += GRAVITY * STEP;
       d.y += d.v * STEP;
-      const at = this.surface(d.x);
-      if (d.y < Math.max(at, -R + 4)) return true;
-      this.poke(d.x, 150);
-      this.fizz(9, d.x, 12, Math.max(at, -R) + 6);
-      for (let k = 0; k < 9; k++) {
-        this.spray.push({ x: d.x, y: at - 1, vx: between(-60, 60), v: between(-150, -70), r: between(0.9, 2.4) });
-      }
+      if (d.y < Math.max(-R + 6, this.surface(d.x))) return true;
+      this.poke(d.x, 120);
       return false;
     });
-
     this.spray = this.spray.filter((s) => {
       s.v += GRAVITY * STEP;
       s.x += s.vx * STEP;
       s.y += s.v * STEP;
-      return Math.abs(s.x) < R && (s.v < 0 || s.y < this.surface(s.x));
-    });
-
-    if (Math.random() < STEP * 1.6) this.fizz(1);
-    this.bubbles = this.bubbles.filter((b) => {
-      b.phase += STEP * 3;
-      b.y -= (12 + b.r * 9) * b.speed * STEP;
-      b.x += Math.sin(b.phase) * 5 * STEP;
-      if (b.x * b.x + b.y * b.y > R * R && b.y < 0) return false;
-      if (b.y - b.r > this.surface(b.x)) return true;
-      this.poke(b.x, -b.r * 1.5);
+      if (s.v < 0 || s.y < this.surface(s.x)) return Math.hypot(s.x, s.y) < R + 6;
+      this.poke(s.x, s.r * 5);
       return false;
     });
   }
 
-  /** The water as a clip-path, in percentages of the glass's box. */
+  /** The water as a clip-path on the glass's box. */
   clip(): string {
-    const pct = (n: number) => `${(((n + R) / (R * 2)) * 100).toFixed(2)}%`;
+    const cos = Math.cos(this.angle);
+    const sin = Math.sin(this.angle);
+    const at = (x: number, y: number) =>
+      `${(50 + ((x * cos - y * sin) / R) * 50).toFixed(2)}% ${(50 + ((x * sin + y * cos) / R) * 50).toFixed(2)}%`;
     const points: string[] = [];
-    for (let x = -R; x <= R; x += 5) points.push(`${pct(x)} ${pct(this.surface(x))}`);
-    return `polygon(${points.join(',')},100% 101%,0% 101%)`;
+    for (let x = -R; x <= R; x += 8) points.push(at(x, this.surface(x)));
+    // Deep corners, so the rim stays covered however far it is turned.
+    return `polygon(${points.join(',')},${at(R * 2, R * 2)},${at(-R * 2, R * 2)})`;
   }
 
-  draw(ctx: CanvasRenderingContext2D, px: number) {
-    const { lit, mid, deep, drop } = this.palette;
+  draw(ctx: CanvasRenderingContext2D, px: number, colour: string) {
     const k = px / (R * 2);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, px, px);
     ctx.setTransform(k, 0, 0, k, px / 2, px / 2);
-    ctx.save();
+    ctx.rotate(this.angle);
+    ctx.fillStyle = colour;
+
     ctx.beginPath();
-    ctx.arc(0, 0, R, 0, Math.PI * 2);
-    ctx.clip();
-
-    // Empty glass
-    const air = ctx.createRadialGradient(0, -10, R * 0.3, 0, 0, R);
-    air.addColorStop(0, rgba(lit, 0.04));
-    air.addColorStop(1, rgba(lit, 0.2));
-    ctx.fillStyle = air;
-    ctx.fillRect(-R, -R, R * 2, R * 2);
-
-    // The far side of the surface, seen through the glass
-    this.trace(ctx, (x) => this.backSurface(x));
-    ctx.fillStyle = rgba(lit, 0.45);
+    ctx.moveTo(-R - 4, R + 4);
+    for (let x = -R - 4; x <= R + 4; x += 4) ctx.lineTo(x, this.surface(x));
+    ctx.lineTo(R + 4, R + 4);
     ctx.fill();
 
-    // The body of the water: bright at the surface, darker with depth
-    const top = Math.max(-R, this.level);
-    const body = ctx.createLinearGradient(0, top - 4, 0, Math.max(R, top + 40));
-    body.addColorStop(0, rgba(lit, 1));
-    body.addColorStop(0.27, rgba(mid, 1));
-    body.addColorStop(0.55, rgba(mid, 1));
-    body.addColorStop(1, rgba(deep, 1));
-    this.trace(ctx, (x) => this.surface(x));
-    ctx.fillStyle = body;
-    ctx.fill();
-
-    ctx.save();
-    ctx.clip();
-    this.drawLight(ctx, top);
-    this.drawBubbles(ctx);
-    ctx.restore();
-
-    // The waterline catches the light
-    ctx.beginPath();
-    for (let x = -R; x <= R; x += DX) ctx.lineTo(x, this.surface(x) + 0.6);
-    ctx.strokeStyle = 'rgb(255 255 255 / 0.75)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.fillStyle = rgba(drop, 1);
     for (const s of this.spray) {
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
     }
-    for (const d of this.drops) {
+    for (const { x, y } of this.drops) {
       ctx.beginPath();
-      ctx.moveTo(d.x, d.y - 13);
-      ctx.bezierCurveTo(d.x + 5, d.y - 4, d.x + 6, d.y + 5, d.x, d.y + 5);
-      ctx.bezierCurveTo(d.x - 6, d.y + 5, d.x - 5, d.y - 4, d.x, d.y - 13);
+      ctx.moveTo(x, y - 10);
+      ctx.bezierCurveTo(x + 3.5, y - 4, x + 6, y - 1, x + 6, y + 3);
+      ctx.arc(x, y + 3, 6, 0, Math.PI);
+      ctx.bezierCurveTo(x - 6, y - 1, x - 3.5, y - 4, x, y - 10);
       ctx.fill();
     }
-
-    this.drawGlass(ctx);
-    ctx.restore();
-  }
-
-  private trace(ctx: CanvasRenderingContext2D, y: (x: number) => number) {
-    ctx.beginPath();
-    ctx.moveTo(-R, R + 2);
-    for (let x = -R; x <= R; x += DX) ctx.lineTo(x, y(x));
-    ctx.lineTo(R, R + 2);
-    ctx.closePath();
-  }
-
-  /** Slow shafts of light from the surface. Faint, so the figures stay readable. */
-  private drawLight(ctx: CanvasRenderingContext2D, top: number) {
-    const fade = ctx.createLinearGradient(0, top, 0, top + 135);
-    fade.addColorStop(0, rgba(this.palette.lit, 0.13));
-    fade.addColorStop(1, rgba(this.palette.lit, 0));
-    ctx.fillStyle = fade;
-    for (let i = 0; i < 5; i++) {
-      const x = -78 + i * 34 + Math.sin(this.t * 0.35 + i * 1.9) * 13;
-      const w = 8 + Math.sin(this.t * 0.55 + i * 2.6) * 4;
-      // Layered from wide to narrow, for a soft edge without a blur filter.
-      for (const soft of [1.5, 1.15, 0.8, 0.45]) {
-        ctx.beginPath();
-        ctx.moveTo(x - w * soft, top - 12);
-        ctx.lineTo(x + w * soft, top - 12);
-        ctx.lineTo(x + w * soft * 2.6 + 28, top + 135);
-        ctx.lineTo(x - w * soft * 2.6 + 28, top + 135);
-        ctx.fill();
-      }
-    }
-    // A pool of brightness drifting along the bottom
-    const gx = Math.sin(this.t * 0.4) * 26;
-    const pool = ctx.createRadialGradient(gx, R, 0, gx, R, 58);
-    pool.addColorStop(0, rgba(this.palette.lit, 0.7));
-    pool.addColorStop(1, rgba(this.palette.lit, 0));
-    ctx.fillStyle = pool;
-    ctx.fillRect(-R, 0, R * 2, R);
-  }
-
-  private drawBubbles(ctx: CanvasRenderingContext2D) {
-    ctx.lineWidth = 0.6;
-    ctx.strokeStyle = 'rgb(255 255 255 / 0.5)';
-    for (const b of this.bubbles) {
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgb(255 255 255 / 0.14)';
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.28, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgb(255 255 255 / 0.85)';
-      ctx.fill();
-    }
-  }
-
-  /** Thickness at the edge and two highlights turn the disc into a globe. */
-  private drawGlass(ctx: CanvasRenderingContext2D) {
-    const edge = ctx.createRadialGradient(0, 0, R * 0.78, 0, 0, R);
-    edge.addColorStop(0, rgba(this.palette.deep, 0));
-    edge.addColorStop(1, rgba(this.palette.deep, 0.38));
-    ctx.fillStyle = edge;
-    ctx.fillRect(-R, -R, R * 2, R * 2);
-
-    ctx.lineCap = 'round';
-    const shine = (from: number, to: number, r: number, width: number, alpha: number) => {
-      ctx.beginPath();
-      ctx.arc(0, 0, r, from * Math.PI, to * Math.PI);
-      ctx.strokeStyle = `rgb(255 255 255 / ${alpha})`;
-      ctx.lineWidth = width;
-      ctx.stroke();
-    };
-    shine(1.13, 1.38, R - 8, 4.5, 0.55);
-    shine(1.43, 1.46, R - 8, 4.5, 0.55);
-    shine(0.12, 0.34, R - 6, 2, 0.35);
-    shine(0, 2, R - 0.6, 1.2, 0.3);
   }
 }
+
+const readColour = () => `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--water-fill').trim()})`;
 
 interface Props {
   /** 0 to 1. */
@@ -344,7 +236,7 @@ export default function WaterGlass({ fill, ml, readout }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const under = useRef<HTMLDivElement>(null);
-  const liquid = useRef<Liquid | null>(null);
+  const water = useRef<Water | null>(null);
   const latest = useRef(fill);
   const paint = useRef<() => void>(() => {});
   latest.current = fill;
@@ -353,14 +245,15 @@ export default function WaterGlass({ fill, ml, readout }: Props) {
     const el = canvas.current;
     const ctx = el?.getContext('2d');
     if (!el || !ctx) return;
-    const water = new Liquid();
-    liquid.current = water;
+    const w = new Water();
+    water.current = w;
     const still = reducedMotion();
+    let colour = readColour();
 
     paint.current = () => {
-      if (still) water.rest(latest.current);
-      water.draw(ctx, el.width);
-      if (under.current) under.current.style.clipPath = water.clip();
+      if (still) w.rest(latest.current);
+      w.draw(ctx, el.width, colour);
+      if (under.current) under.current.style.clipPath = w.clip();
     };
 
     const resize = new ResizeObserver(() => {
@@ -369,66 +262,66 @@ export default function WaterGlass({ fill, ml, readout }: Props) {
     });
     resize.observe(el);
 
-    // The palette follows the sky.
+    // The colour follows the sky.
     const sky = new MutationObserver(() => {
-      water.palette = readPalette();
+      colour = readColour();
       paint.current();
     });
     sky.observe(document.documentElement, { attributes: true, attributeFilter: ['data-sky'] });
 
-    // Runs only while the glass is on screen (and the browser pauses frames in
-    // a hidden tab), so it costs nothing further down the page.
+    // Draws and listens to the accelerometer only while the glass is on screen.
     let raf = 0;
     let last = 0;
+    let stopTilt = () => {};
     const start = performance.now();
     const frame = (now: number) => {
       const dt = last ? (now - last) / 1000 : 0;
       last = now;
-      if (now - start > 300 && !water.pouring) water.fillTo(latest.current);
-      water.advance(dt);
+      if (now - start > 300 && !w.pouring) w.fillTo(latest.current);
+      w.advance(dt);
       paint.current();
       raf = requestAnimationFrame(frame);
     };
-    const seen = new IntersectionObserver(([entry]) => {
+    const pause = () => {
       cancelAnimationFrame(raf);
+      stopTilt();
       last = 0;
-      if (entry.isIntersecting && !still) raf = requestAnimationFrame(frame);
+    };
+    const seen = new IntersectionObserver((entries) => {
+      pause();
+      if (still || !entries[entries.length - 1].isIntersecting) return;
+      raf = requestAnimationFrame(frame);
+      stopTilt = watchTilt((up) => w.sense(up));
     });
     seen.observe(el);
 
     return () => {
-      cancelAnimationFrame(raf);
+      pause();
       resize.disconnect();
       sky.disconnect();
       seen.disconnect();
-      liquid.current = null;
+      water.current = null;
     };
   }, []);
 
-  // Water that arrives falls in as a drop; filling the glass makes it fizz.
-  const before = useRef({ ml, fill });
+  // Water that arrives falls in as a drop.
+  const before = useRef(ml);
   useEffect(() => {
     const was = before.current;
-    before.current = { ml, fill };
-    if (reducedMotion()) {
-      paint.current();
-      return;
-    }
-    if (ml <= was.ml) return;
-    liquid.current?.pour();
-    if (was.fill >= 1 || fill < 1) return;
-    const t = setTimeout(() => liquid.current?.fizz(45), 550);
-    return () => clearTimeout(t);
+    before.current = ml;
+    if (reducedMotion()) paint.current();
+    else if (ml > was) water.current?.pour();
   }, [ml, fill]);
 
   function touch(e: React.PointerEvent) {
     const r = box.current?.getBoundingClientRect();
     if (!r || reducedMotion()) return;
-    liquid.current?.poke(((e.clientX - r.left) / r.width) * R * 2 - R, 70);
+    const unit = (at: number, from: number, size: number) => ((at - from) / size) * R * 2 - R;
+    water.current?.touch(unit(e.clientX, r.left, r.width), unit(e.clientY, r.top, r.height));
   }
 
   return (
-    <div ref={box} className="absolute inset-0 overflow-hidden rounded-full" onPointerDown={touch}>
+    <div ref={box} className="absolute inset-0 overflow-hidden rounded-full bg-water/[.12]" onPointerDown={touch}>
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-hidden="true" />
       <div className="pointer-events-none absolute inset-0 grid place-items-center">{readout(false)}</div>
       <div ref={under} aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center" style={{ clipPath: 'inset(100% 0 0 0)' }}>

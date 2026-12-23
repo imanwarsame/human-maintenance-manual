@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Activity, HydrationLog, MealPlan } from '../types/index.ts';
 import { minutesOfDay, clock } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
 import { buzz, easeInOutCubic, reducedMotion, useTween } from '../lib/motion.tsx';
+import { askForTilt } from '../lib/tilt.ts';
 import WaterGlass from './WaterGlass.tsx';
 
 // The Day Dial. One turn is one day, laid out like the sun's path: midnight at
@@ -18,8 +19,9 @@ import WaterGlass from './WaterGlass.tsx';
 // Motion: the first time it appears in a session the sun replays the day so
 // far, from midnight to now, and each thing on the ring pops in as the sun
 // passes it (the moon takes over through the night). Any water that arrives
-// falls into the glass as a drop and splashes (see WaterGlass); reaching the
-// day's target sends a ring of light out from the glass, which keeps a glow.
+// falls into the glass as a drop, and the water tilts and splashes with the
+// phone (see WaterGlass); reaching the day's target sends a ring of light out
+// from the glass.
 
 const SIZE = 320;
 const C = SIZE / 2;
@@ -109,7 +111,6 @@ export default function DayDial({
   onOpenActivity,
   live = true,
 }: Props) {
-  const halo = useId();
   const now = useNow();
   const [ripples, setRipples] = useState<number[]>([]);
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -216,18 +217,6 @@ export default function DayDial({
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[22rem] select-none">
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="h-full w-full overflow-visible" role="group" aria-label={live ? 'Your day so far' : 'That day'}>
-        <defs>
-          <radialGradient id={halo}>
-            <stop offset="0.72" stopColor="rgb(var(--water))" stopOpacity="0.5" />
-            <stop offset="1" stopColor="rgb(var(--water))" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        {/* The glow round the glass gathers as it fills, and breathes once full */}
-        <g style={{ opacity: fill >= 1 ? 1 : fill * 0.45, transition: 'opacity 1200ms ease 400ms' }}>
-          <circle cx={C} cy={C} r={R_GLASS + 28} fill={`url(#${halo})`} className={fill >= 1 ? 'animate-halo' : ''} style={CENTRE} />
-        </g>
-
         {/* Night: a fixed 23:00 to 07:00 marker with a few stars in it. It is
             not your sleep: synced wellness gives sleep length, not bed and
             wake times, so there is nothing honest to place on the clock. */}
@@ -412,9 +401,6 @@ export default function DayDial({
             </g>
           </g>
         )}
-
-        {/* The rim the glass sits in; the glass itself is the button below */}
-        <circle cx={C} cy={C} r={R_GLASS + 4} className="fill-cloud" />
       </svg>
 
       {/* The glass: water, readout and tap target in one */}
@@ -424,6 +410,7 @@ export default function DayDial({
         onPointerDown={pressStart}
         onPointerUp={pressEnd}
         onPointerLeave={() => hold.current && clearTimeout(hold.current)}
+        onClick={() => void askForTilt()}
         onContextMenu={(e) => e.preventDefault()}
         aria-label={`Water ${(waterMl / 1000).toFixed(1)} of ${(targetMl / 1000).toFixed(1)} litres. ${live ? 'Tap to add 300 millilitres, hold for more.' : 'Tap to add water to this day.'}`}
       >

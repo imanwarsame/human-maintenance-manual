@@ -14,6 +14,7 @@ import { forgetPlace, getPlace, getSkyPreference, locate, setSkyPreference, toda
 import { isDemoMode, setDemoMode } from '../demo/mode.ts';
 import { dayLabel } from '../lib/dates.ts';
 import { tick } from '../lib/haptics.ts';
+import { askForTilt, getTiltPreference, setTiltPreference, tiltSupported } from '../lib/tilt.ts';
 
 const isIosBrowser =
   typeof navigator !== 'undefined' &&
@@ -206,6 +207,7 @@ function WaterTarget() {
   const current = useWaterTarget();
   const { mutate, isPending } = useUpdatePlanContext();
   const [ml, setMl] = useState(current);
+  const [tilt, setTilt] = useState(getTiltPreference);
   useEffect(() => {
     setMl(current);
   }, [current]);
@@ -219,6 +221,24 @@ function WaterTarget() {
           </PrimaryButton>
         )}
       </div>
+      {tiltSupported() && (
+        <Row
+          title="Tilt and shake"
+          detail="The water moves with your phone"
+          right={
+            <Toggle
+              on={tilt}
+              label="Tilt and shake"
+              onChange={(on) => {
+                setTiltPreference(on);
+                setTilt(on);
+                // Asks on iPhone; a no there switches it back off.
+                if (on) void askForTilt().then(() => setTilt(getTiltPreference()));
+              }}
+            />
+          }
+        />
+      )}
     </Group>
   );
 }

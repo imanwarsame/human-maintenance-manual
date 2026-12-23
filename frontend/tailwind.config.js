@@ -80,11 +80,6 @@ export default {
           '55%': { transform: 'scale(1.18) rotate(6deg)' },
           '100%': { transform: 'scale(1) rotate(0)' },
         },
-        // The glow round a full glass.
-        halo: {
-          '0%, 100%': { transform: 'scale(0.97)', opacity: '0.7' },
-          '50%': { transform: 'scale(1.05)', opacity: '1' },
-        },
         // A ring of light: rays push outward from the glass and fade.
         rays: {
           '0%': { transform: 'scale(0.82)', opacity: '0' },
@@ -129,7 +124,6 @@ export default {
         appear: 'appear 240ms ease both',
         pop: 'pop 360ms cubic-bezier(0.22,1,0.36,1) both',
         ripple: 'ripple 700ms cubic-bezier(0.22,1,0.36,1) both',
-        halo: 'halo 4.5s ease-in-out infinite',
         breathe: 'breathe 3.2s ease-in-out infinite',
         burst: 'burst 720ms cubic-bezier(0.16,1,0.3,1) both',
         nudge: 'nudge 520ms cubic-bezier(0.22,1,0.36,1) both',

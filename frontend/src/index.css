@@ -27,10 +27,8 @@
     --sun: 240 104 58;
     --on-sun: 255 250 246;
     --water: 38 124 230;
-    /* The liquid in the glass, surface to bottom. White text sits on -mid. */
-    --water-lit: 84 188 255;
-    --water-mid: 22 104 216;
-    --water-deep: 14 46 140;
+    /* The water in the glass: --water, deep enough to carry small white text. */
+    --water-fill: 30 110 214;
     --fuel: 214 146 40;
     --effort: 216 64 118;
     --rest: 104 94 236;
@@ -71,9 +69,7 @@
     --sun: 255 138 92;
     --on-sun: 24 14 8;
     --water: 106 167 255;
-    --water-lit: 96 190 255;
-    --water-mid: 28 92 204;
-    --water-deep: 14 30 104;
+    --water-fill: 45 106 202;
     --fuel: 242 186 96;
     --effort: 255 111 156;
     --rest: 154 147 255;
