@@ -64,11 +64,6 @@ export default {
           from: { transform: 'scale(0.4)', opacity: '0.55' },
           to: { transform: 'scale(1.6)', opacity: '0' },
         },
-        // Slides the Day Dial's water by one wave period (160 SVG units).
-        sway: {
-          from: { transform: 'translateX(0)' },
-          to: { transform: 'translateX(-160px)' },
-        },
         breathe: {
           '0%, 100%': { transform: 'scale(1)', opacity: '1' },
           '50%': { transform: 'scale(1.18)', opacity: '0.75' },
@@ -84,28 +79,6 @@ export default {
           '0%': { transform: 'scale(0.7) rotate(-12deg)' },
           '55%': { transform: 'scale(1.18) rotate(6deg)' },
           '100%': { transform: 'scale(1) rotate(0)' },
-        },
-        // A drop of water falling into the glass by --fall.
-        drop: {
-          '0%': { transform: 'translateY(-14px) scale(0.6)', opacity: '0' },
-          '20%': { opacity: '1' },
-          '85%': { transform: 'translateY(var(--fall)) scale(1)', opacity: '1' },
-          '100%': { transform: 'translateY(var(--fall)) scale(0.2,0.1)', opacity: '0' },
-        },
-        // The water surface rocking after something lands in it.
-        slosh: {
-          '0%': { transform: 'translateY(0)' },
-          '25%': { transform: 'translateY(-7px)' },
-          '50%': { transform: 'translateY(3px)' },
-          '75%': { transform: 'translateY(-1.5px)' },
-          '100%': { transform: 'translateY(0)' },
-        },
-        // Spray thrown up where a drop hits: up by --sy, sideways by --sx, then down.
-        spray: {
-          '0%': { transform: 'translate(0,0)', opacity: '0' },
-          '10%': { opacity: '1' },
-          '50%': { transform: 'translate(calc(var(--sx) * 0.6), var(--sy))' },
-          '100%': { transform: 'translate(var(--sx), 6px)', opacity: '0' },
         },
         // A ring of light: rays push outward from the glass and fade.
         rays: {
@@ -151,14 +124,9 @@ export default {
         appear: 'appear 240ms ease both',
         pop: 'pop 360ms cubic-bezier(0.22,1,0.36,1) both',
         ripple: 'ripple 700ms cubic-bezier(0.22,1,0.36,1) both',
-        sway: 'sway 6s linear infinite',
-        'sway-slow': 'sway 9s linear infinite',
         breathe: 'breathe 3.2s ease-in-out infinite',
         burst: 'burst 720ms cubic-bezier(0.16,1,0.3,1) both',
         nudge: 'nudge 520ms cubic-bezier(0.22,1,0.36,1) both',
-        drop: 'drop 520ms cubic-bezier(0.55,0,0.75,0.4) both',
-        slosh: 'slosh 900ms cubic-bezier(0.37,0,0.63,1) both',
-        spray: 'spray 620ms cubic-bezier(0.22,1,0.36,1) both',
         rays: 'rays 1400ms cubic-bezier(0.22,1,0.36,1) both',
         glow: 'glow 1800ms ease-in-out both',
         twinkle: 'twinkle 3.6s ease-in-out infinite',
