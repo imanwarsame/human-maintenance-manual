@@ -19,7 +19,7 @@ import WaterGlass from './WaterGlass.tsx';
 // Motion: the first time it appears in a session the sun replays the day so
 // far, from midnight to now, and each thing on the ring pops in as the sun
 // passes it (the moon takes over through the night). Any water that arrives
-// falls into the glass as a drop, and the water tilts and splashes with the
+// pours into the glass, and the water tilts and splashes with the
 // phone (see WaterGlass); reaching the day's target sends a ring of light out
 // from the glass.
 
@@ -423,7 +423,6 @@ export default function DayDial({
         ))}
         <WaterGlass
           fill={fill}
-          ml={waterMl}
           readout={(submerged) => (
             <span className={`flex flex-col items-center ${submerged ? 'text-white' : 'text-ink'}`}>
               <span className="num font-display text-[2.75rem] font-semibold leading-none">
