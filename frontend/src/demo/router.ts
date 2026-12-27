@@ -77,7 +77,6 @@ export async function handleDemoRequest<T>(path: string, method: string, body: u
     const b = body as { exercises: Exercise[] };
     return store.updateActivityExercises(activityId, b.exercises) as T;
   }
-  if (pathname.startsWith('/api/activities/strava-raw/')) return {} as T;
 
   if (m === 'GET' && pathname === '/api/meals') {
     const date = qp.get('date');

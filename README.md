@@ -38,7 +38,7 @@ Frontend (React/Vite PWA)  ──REST──▶  Backend (Express + MCP)  ──�
 ```
 
 - **Frontend**: React 19, mobile-responsive PWA, 6 screens (Home, Hydration, Activity, Nutrition, Progress, Settings) plus the OAuth consent page
-- **Backend**: Single Node.js/Express process — REST API on `/api`, MCP server on `/mcp`, Garmin sync endpoints on `/garmin`, plus the legacy Strava routes on `/strava`
+- **Backend**: Single Node.js/Express process — REST API on `/api`, MCP server on `/mcp`, Garmin sync endpoints on `/garmin`
 - **Database**: Supabase (Postgres). Service key lives only in the backend.
 - **Auth**: Supabase magic link for the frontend. Claude connects to `/mcp` with OAuth 2.1: Supabase Auth issues the tokens, the backend verifies them, and the frontend's `/oauth/consent` page is where you approve a client. No static tokens.
 - **Activity & wellness sync**: Garmin → intervals.icu (via Garmin's built-in integration) → this app via the intervals.icu API
@@ -116,25 +116,18 @@ SUPABASE_SERVICE_KEY=your-service-role-key   # Never expose this to the frontend
 ALLOWED_USER_ID=your-supabase-user-uuid
 
 # Optional: a long random string for running the sync and backfill endpoints with curl
-# (/garmin/*, /strava/webhook/sync-all). Without it they accept only your signed-in session token.
+# (/garmin/*). Without it they accept only your signed-in session token.
 SYNC_ADMIN_TOKEN=a-long-random-string   # e.g. openssl rand -hex 32
 
 # Garmin activity + wellness sync via intervals.icu (optional — skip if not syncing)
 INTERVALS_ICU_API_KEY=your-intervals-icu-api-key   # intervals.icu → Settings → Developer Settings
 INTERVALS_ICU_ATHLETE_ID=i123456                   # Optional — defaults to the key's owner
 
-# Strava (legacy — Strava's API now requires a paid subscription)
-STRAVA_CLIENT_ID=your-strava-client-id
-STRAVA_CLIENT_SECRET=your-strava-client-secret
-STRAVA_VERIFY_TOKEN=another-random-string   # Used to verify Strava webhook calls
-
 # Push notifications (optional — skip if not using web push)
 VAPID_PUBLIC_KEY=your-vapid-public-key
 VAPID_PRIVATE_KEY=your-vapid-private-key
 VAPID_SUBJECT=mailto:you@example.com
 ```
-
-Generate `STRAVA_VERIFY_TOKEN` with any random string generator (e.g. `openssl rand -hex 32`).
 
 Generate VAPID keys with:
 ```bash
@@ -574,7 +567,7 @@ Tables created by the migrations:
 | `meal_plans` | Claude-written or manual meal plan entries |
 | `meal_completions` | Timestamps when meals were eaten (one row per meal; editing the time updates it) |
 | `coaching_notes` | Daily and weekly notes from Claude |
-| `plan_context` | Key/value store for profile, targets, training schedule, Strava tokens |
+| `plan_context` | Key/value store for profile, targets, training schedule |
 | `exercise_weights` | Current working weights per exercise |
 | `body_weight_logs` | Daily weight, body fat %, and muscle mass. `source` column marks `manual` vs synced entries. |
 | `push_subscriptions` | Web push subscription endpoints for notifications |
