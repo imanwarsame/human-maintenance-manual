@@ -35,11 +35,12 @@ const RunPlanSchema = z.object({
   intervals: z.array(RunIntervalSchema).optional().describe('Interval breakdown'),
 });
 
-// Gym weights move in steps of this size, for progression and for rounding
-const WEIGHT_INCREMENT_KG = 0.5;
+// Standard plate increment for progressive overload suggestions
+const PROGRESSION_INCREMENT_KG = 2.5;
 
-function roundToIncrement(kg: number): number {
-  return Math.round(kg / WEIGHT_INCREMENT_KG) * WEIGHT_INCREMENT_KG;
+// Round to nearest loadable increment (2.5 kg — one plate per side)
+function roundToPlate(kg: number): number {
+  return Math.round(kg / 2.5) * 2.5;
 }
 
 interface WeightModifier {
@@ -114,7 +115,7 @@ function applyWeightSuggestions(
     const record = weightMap.get(ex.name.toLowerCase());
     if (!record) return ex;
 
-    if (modifier.deload) return { ...ex, weight_kg: roundToIncrement(record.weight_kg * 0.9) };
+    if (modifier.deload) return { ...ex, weight_kg: roundToPlate(record.weight_kg * 0.9) };
     if (modifier.hold) return { ...ex, weight_kg: record.weight_kg };
 
     const daysSince = (now - new Date(record.updated_at).getTime()) / 86_400_000;
@@ -122,19 +123,19 @@ function applyWeightSuggestions(
     let weight: number;
     if (daysSince < 8) {
       // ≤7 days: suggest progression — user adjusts down if they struggled
-      weight = record.weight_kg + WEIGHT_INCREMENT_KG;
+      weight = record.weight_kg + PROGRESSION_INCREMENT_KG;
     } else if (daysSince < 14) {
       // 8–13 days: same weight
       weight = record.weight_kg;
     } else if (daysSince < 21) {
       // 14–20 days: 10% deload
-      weight = roundToIncrement(record.weight_kg * 0.9);
+      weight = roundToPlate(record.weight_kg * 0.9);
     } else if (daysSince < 28) {
       // 21–27 days: 20% deload
-      weight = roundToIncrement(record.weight_kg * 0.8);
+      weight = roundToPlate(record.weight_kg * 0.8);
     } else {
       // 28+ days: 30% deload
-      weight = roundToIncrement(record.weight_kg * 0.7);
+      weight = roundToPlate(record.weight_kg * 0.7);
     }
 
     return { ...ex, weight_kg: weight };
