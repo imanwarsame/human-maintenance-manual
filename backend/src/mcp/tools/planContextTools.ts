@@ -15,9 +15,9 @@ export function registerPlanContextTools(server: McpServer): void {
 
   server.tool(
     'update_plan_context',
-    'Update a plan context value (e.g. macro targets, training structure, Strava tokens).',
+    'Update a plan context value (e.g. macro targets, training structure).',
     {
-      key: z.string().describe('Context key (e.g. macro_targets, training_structure, strava_tokens)'),
+      key: z.string().describe('Context key (e.g. macro_targets, training_structure)'),
       value: z.unknown().describe('The value to store (any JSON-serialisable value)'),
     },
     async ({ key, value }) => {

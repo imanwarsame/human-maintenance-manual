@@ -199,7 +199,7 @@ export async function getEarliestActivityDate(): Promise<string | null> {
 
 export async function getActivityByExternalId(
   externalId: string,
-  source: ActivitySource = 'strava',
+  source: ActivitySource,
 ): Promise<Activity | null> {
   const { data, error } = await supabase
     .from('activities')

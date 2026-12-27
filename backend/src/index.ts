@@ -3,8 +3,6 @@ import express from "express";
 import cors from "cors";
 import apiRouter from "./api/router.js";
 import { mountMcp } from "./mcp/server.js";
-import stravaOauthRouter from "./strava/oauth.js";
-import stravaWebhookRouter from "./strava/webhook.js";
 import garminRouter from "./garmin/routes.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { syncRecentGarminActivities } from "./garmin/sync.js";
@@ -36,10 +34,6 @@ mountMcp(app);
 
 // REST API (Supabase JWT auth)
 app.use("/api", apiRouter);
-
-// Strava integration (legacy — Strava's API now requires a subscription)
-app.use("/strava", stravaOauthRouter);
-app.use("/strava/webhook", stravaWebhookRouter);
 
 // Garmin activity sync (via intervals.icu)
 app.use("/garmin", garminRouter);

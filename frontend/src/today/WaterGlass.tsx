@@ -47,7 +47,13 @@ class Water {
     this.fluid.fillTo(fill);
   }
 
+  /** Full to the brim, with nowhere to slosh: movement and touch do nothing. */
+  private get brimming() {
+    return this.fill >= 1 && this.fluid.settledCount;
+  }
+
   touch(x: number, y: number) {
+    if (this.brimming) return;
     this.wake();
     this.fluid.push(x, y);
   }
@@ -80,6 +86,11 @@ class Water {
   advance(dt: number) {
     this.time += dt;
     const { fluid, down, asleep } = this;
+    if (this.brimming) {
+      // The last of the pour closes over, then the glass stays solid.
+      this.calm = Math.min(1, this.calm + dt * 2.5);
+      if (this.calm === 1) return;
+    }
     // At rest the level line is all that shows, so the particles can stop until
     // something moves them: a touch, a jolt, more water, or a turn of 2 degrees.
     if (fluid.settledCount && asleep.x * down.x + asleep.y * down.y > 0.9994) return;
@@ -89,7 +100,7 @@ class Water {
     // last disturbance, so the level can always be read.
     const slow = (CALM_FROM - fluid.speed) / (CALM_FROM - CALM_TO);
     const still = fluid.settledCount ? clamp(Math.max(slow, this.quiet - SETTLE), 0, 1) : 0;
-    this.calm += (still - this.calm) * Math.min(1, dt * (still > this.calm ? 2.5 : 14));
+    if (!this.brimming) this.calm += (still - this.calm) * Math.min(1, dt * (still > this.calm ? 2.5 : 14));
     if (this.calm > 0.995) {
       this.calm = 1;
       this.asleep = { ...down };
