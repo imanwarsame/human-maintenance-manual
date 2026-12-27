@@ -12,6 +12,7 @@ import {
 import { syncRecentGarminActivities } from '../../garmin/sync.js';
 import { getExerciseWeights } from '../../db/queries/exerciseWeights.js';
 import { getReadiness } from '../../db/queries/readiness.js';
+import { progressionStep } from './progression.js';
 
 const ExerciseSchema = z.object({
   name: z.string().describe('Exercise name'),
@@ -20,6 +21,12 @@ const ExerciseSchema = z.object({
   weight_kg: z.number().positive().optional().describe('Weight in kg'),
   completed: z.boolean().optional().describe('Whether this exercise was completed'),
   skipped: z.boolean().optional().describe('Whether this exercise was skipped (equipment unavailable, etc.)'),
+});
+
+// When planning, the weight can be left out and is then worked out from the last one
+const PlannedExerciseSchema = ExerciseSchema.extend({
+  weight_kg: z.number().positive().optional().describe('Total weight in kg (both dumbbells together). Omit to have it suggested from the current working weight.'),
+  both_sides: z.boolean().optional().describe('True when the load is split over two sides: a bar, a plate-loaded machine or a pair of dumbbells. Suggested weight then goes up by 5 kg (2.5 per side) instead of 2.5. False for one arm/leg at a time, a single weight (e.g. goblet) or a cable. If omitted, judged from the name.'),
 });
 
 const RunIntervalSchema = z.object({
@@ -34,9 +41,6 @@ const RunPlanSchema = z.object({
   target_pace_min_per_km: z.string().describe('Overall target pace (e.g. "5:30")'),
   intervals: z.array(RunIntervalSchema).optional().describe('Interval breakdown'),
 });
-
-// Standard plate increment for progressive overload suggestions
-const PROGRESSION_INCREMENT_KG = 2.5;
 
 // Round to nearest loadable increment (2.5 kg — one plate per side)
 function roundToPlate(kg: number): number {
@@ -105,12 +109,12 @@ async function computeReadinessModifier(
 }
 
 function applyWeightSuggestions(
-  exercises: z.infer<typeof ExerciseSchema>[],
+  exercises: z.infer<typeof PlannedExerciseSchema>[],
   weightMap: Map<string, { weight_kg: number; updated_at: string }>,
   modifier: WeightModifier = NO_MODIFIER,
 ): z.infer<typeof ExerciseSchema>[] {
   const now = Date.now();
-  return exercises.map((ex) => {
+  return exercises.map(({ both_sides, ...ex }) => {
     if (ex.weight_kg !== undefined) return ex;
     const record = weightMap.get(ex.name.toLowerCase());
     if (!record) return ex;
@@ -123,7 +127,7 @@ function applyWeightSuggestions(
     let weight: number;
     if (daysSince < 8) {
       // ≤7 days: suggest progression — user adjusts down if they struggled
-      weight = record.weight_kg + PROGRESSION_INCREMENT_KG;
+      weight = record.weight_kg + progressionStep(ex.name, both_sides);
     } else if (daysSince < 14) {
       // 8–13 days: same weight
       weight = record.weight_kg;
@@ -170,7 +174,7 @@ export function registerActivityTools(server: McpServer): void {
       duration_mins: z.number().int().positive().optional().describe('Expected duration in minutes'),
       distance_km: z.number().positive().optional().describe('Target distance in km (for runs)'),
       notes: z.string().optional().describe('Session notes or focus'),
-      exercises: z.array(ExerciseSchema).optional().describe('Exercise list for gym sessions'),
+      exercises: z.array(PlannedExerciseSchema).optional().describe('Exercise list for gym sessions'),
       run_plan: RunPlanSchema.optional().describe('Structured run plan with intervals'),
       respect_readiness: z.boolean().optional().describe('Modulate suggested weights based on the day\'s readiness score and ACWR (default true). Only has an effect when date is today or tomorrow.'),
     },
@@ -269,7 +273,7 @@ export function registerActivityTools(server: McpServer): void {
         duration_mins: z.number().int().positive().optional(),
         distance_km: z.number().positive().optional(),
         notes: z.string().optional(),
-        exercises: z.array(ExerciseSchema).optional(),
+        exercises: z.array(PlannedExerciseSchema).optional(),
         run_plan: RunPlanSchema.optional(),
         is_planned: z.boolean().optional().describe('True for future planned sessions'),
       })).min(1),
