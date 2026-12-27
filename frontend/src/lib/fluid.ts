@@ -44,7 +44,7 @@ function open(c: number, a: number, b: number): number {
 function countFor(fill: number): number {
   const d = R - clamp(fill, 0, 1) * R * 2; // the surface, below the middle
   const area = R * R * Math.acos(d / R) - d * Math.sqrt(Math.max(0, R * R - d * d));
-  // A full glass keeps a sliver of air, so there is something to see when shaken.
+  // Stops just short of full: packed solid, the last of a pour has nowhere to go.
   return Math.round(Math.min(area, Math.PI * R * R * 0.95) / AREA);
 }
 

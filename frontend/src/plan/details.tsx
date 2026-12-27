@@ -477,7 +477,7 @@ function ExerciseList({ activity, exercises }: { activity: Activity; exercises: 
                     persist(list.map((e, j) => (j === i ? { ...e, weight_kg: v } : e)));
                     if (v > 0) rememberWeight(ex.name, v);
                   }}
-                  step={2.5}
+                  step={0.5}
                   min={0}
                   max={400}
                   format={(v) => (v ? `${v} kg` : 'bodyweight')}
