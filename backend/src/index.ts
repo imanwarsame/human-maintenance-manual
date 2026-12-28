@@ -5,6 +5,7 @@ import apiRouter from "./api/router.js";
 import { mountMcp } from "./mcp/server.js";
 import garminRouter from "./garmin/routes.js";
 import { errorHandler } from "./middleware/errorHandler.js";
+import { rateLimiter } from "./middleware/rateLimit.js";
 import { syncRecentGarminActivities } from "./garmin/sync.js";
 import { ingestWellness } from "./garmin/wellness.js";
 import {
@@ -21,13 +22,18 @@ process.on("unhandledRejection", (reason) => {
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
 
+app.disable("x-powered-by");
 app.use(cors({ origin: process.env.FRONTEND_URL ?? "*" }));
-app.use(express.json());
 
 // Health check (no auth)
 app.get("/health", (_req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() });
 });
+
+// Before body parsing and auth, so a flood costs neither parsing nor a token
+// check against Supabase. /health is above it and stays unlimited.
+app.use(rateLimiter);
+app.use(express.json());
 
 // MCP server (OAuth 2.1 via Supabase Auth, handled inside mountMcp)
 mountMcp(app);

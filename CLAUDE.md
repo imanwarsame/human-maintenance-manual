@@ -25,7 +25,8 @@ Both services run on **Railway**, in one project, and auto-deploy from `main` �
 
 - **Backend** builds from the repository root (`npm run build:backend`, start `npm run start --workspace=backend`, healthcheck `/health`). It needs a persistent process, so it can't be serverless or sleep.
 - **Frontend** is a static site: Railway's root directory is `/frontend`, the build command is `npm run build`, and there is **no start command and no healthcheck**. Do **not** add a `start` script to `frontend/package.json`: Railway uses it as the start command, which turns the static site back into a running Node container that is billed for its memory.
-- Because the frontend builds from `frontend/`, it can't see the root `package-lock.json`; its dependencies resolve from `frontend/package.json` alone.
+- Because the frontend builds from `frontend/`, it can't see the root `package-lock.json` and uses its own `frontend/package-lock.json`. After changing `frontend/package.json`, run `npm install` **and** `npm run lock:frontend`, or the Railway build fails at `npm ci`.
+- The frontend has a Content Security Policy (`frontend/vite.config.ts`, plus headers in `frontend/Caddyfile.template` and `frontend/public/_headers`). Calling a new external host means adding it to `connect-src`.
 
 ## Architecture
 
@@ -53,7 +54,7 @@ Single Node.js process running Express + MCP server together.
 - `db/queries/` — all Supabase query functions (never query from route handlers directly)
 - `mcp/server.ts` — MCP server (stateless streamable HTTP transport at `/mcp`) with 44 tools across 13 modules: `summaryTools`, `hydrationTools`, `activityTools`, `mealTools`, `coachingTools`, `planContextTools`, `bodyCompositionTools`, `healthIncidentTools`, `wellnessTools`, `trainingLoadTools`, `readinessTools`, `digestTools`, `correlationTools`
 - `mcp/auth.ts` — OAuth 2.1 resource-server auth for `/mcp`: Supabase Auth is the authorization server; verifies the access token and requires `ALLOWED_USER_ID`; serves `/.well-known/oauth-protected-resource`. Consent UI is the frontend `/oauth/consent` route
-- `middleware/` — `errorHandler`, `auth` (JWT verification for REST routes; only `ALLOWED_USER_ID` is accepted)
+- `middleware/` — `errorHandler` (generic messages to clients, details to the log), `rateLimit` (300 requests/min per IP), `auth` (JWT verification for REST routes; only `ALLOWED_USER_ID` is accepted)
 - `garmin/` — Garmin → intervals.icu → app activity + wellness sync (5-min polling + on-demand sync endpoints)
 - `scheduler/` — cron-based hydration and mobility reminder jobs (web push)
 
@@ -73,6 +74,8 @@ Migrations in `supabase/migrations/`, applied in order — later ones depend on 
 11. `011_wellness.sql` — `wellness_logs` table (synced from intervals.icu)
 12. `012_body_weight_source.sql` — adds `source` column to `body_weight_logs`
 13. `013_session_rpe.sql` — adds optional `session_rpe` override to `activities`, used by training-load (ACWR) computation
+14. `014_meal_completion_unique.sql` — one completion row per meal plan
+15. `015_revoke_client_grants.sql` — removes all `anon`/`authenticated` rights on `public`, now and for future tables. The frontend must never query tables directly
 
 Frontend uses the **anon key** (auth-gated). Backend uses the **service role key** (never exposed to frontend).
 
