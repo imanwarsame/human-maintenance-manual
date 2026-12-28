@@ -83,6 +83,7 @@ supabase/migrations/011_wellness.sql
 supabase/migrations/012_body_weight_source.sql
 supabase/migrations/013_session_rpe.sql
 supabase/migrations/014_meal_completion_unique.sql
+supabase/migrations/015_revoke_client_grants.sql
 ```
 
 Paste each file's contents into the SQL editor and click Run. Order matters — later migrations depend on earlier ones.
@@ -197,7 +198,14 @@ Any static host works — the frontend builds to a static bundle (`frontend/dist
 4. Set `FRONTEND_URL` on the backend to the frontend URL (the backend allows exactly one CORS origin).
 5. Update Supabase's Site URL and Redirect URLs to the frontend URL (see [Auth setup](#auth-setup)).
 
-Because the frontend builds from `frontend/`, the build can't see the root `package-lock.json`, so its dependencies are installed from `frontend/package.json` alone and can differ slightly from what you run locally. If that ever causes a build problem, pin the versions in `frontend/package.json` or add a lockfile inside `frontend/`.
+Because the frontend builds from `frontend/`, the build can't see the root `package-lock.json`. It has its own `frontend/package-lock.json`, so every deploy installs exactly the versions recorded there. **After changing `frontend/package.json`, refresh both lockfiles**, or the deploy fails at `npm ci`:
+
+```bash
+npm install
+npm run lock:frontend
+```
+
+The frontend's security headers live in `frontend/Caddyfile.template` (used while the service runs as a Caddy container) and `frontend/public/_headers` (used if you switch it to a Railway Website). The rest of the Content Security Policy is added at build time by `frontend/vite.config.ts` and allows connections only to `VITE_API_URL` and `VITE_SUPABASE_URL`, so a new third-party service has to be added there.
 
 `frontend/package.json` deliberately has **no `start` script**. Railway uses a `start` script as the service's start command, which turns the static site into a running container that is billed for its memory. To preview the production build locally, use `npm run preview --workspace=frontend`; on a host that needs a long-running process, serve `frontend/dist` with any static file server in single-page-app mode (for example `npx serve -s dist`).
 

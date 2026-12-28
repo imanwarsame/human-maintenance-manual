@@ -1,0 +1,49 @@
+# Railpack's default Caddyfile for static sites plus the security headers below.
+# Source: https://github.com/railwayapp/railpack/blob/main/core/providers/node/Caddyfile.template
+# Keep the headers in step with public/_headers, which Railway uses instead if
+# the service is switched to a Website. The rest of the Content Security Policy
+# is a <meta> tag added by vite.config.ts.
+{
+	admin off
+	persist_config off
+	auto_https off
+
+	log {
+		format json
+	}
+
+	servers {
+		trusted_proxies static private_ranges 100.0.0.0/8 # trust railway's proxy
+	}
+}
+
+:{$PORT:80} {
+	log {
+		format json
+	}
+
+	respond /health 200
+
+	header {
+		X-Content-Type-Options "nosniff"
+		# No other site may frame the app (protects the /oauth/consent buttons).
+		# Browsers ignore frame-ancestors in a <meta> tag, so it has to be here.
+		Content-Security-Policy "frame-ancestors 'none'"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	root * {{.DIST_DIR}}
+
+	file_server {
+		hide .git
+		hide .env*
+	}
+
+	encode {
+		gzip
+		zstd
+	}
+
+	try_files {path} {path}.html {path}/index.html{{if .IndexFallback}} /index.html{{end}}
+}
